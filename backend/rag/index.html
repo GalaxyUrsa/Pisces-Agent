@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>海洋知识 RAG 调试台</title>
+  <style>
+    :root { color-scheme: light; --ink:#162737; --muted:#527087; --line:#d6e3e9; --accent:#08666d; --paper:#fff; --wash:#edf5f6; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--wash); color:var(--ink); font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; }
+    header { background:#123047; color:white; padding:24px max(22px, calc((100vw - 1180px)/2)); }
+    h1,h2,h3,p { margin:0; }
+    h1 { font-size:25px; font-weight:650; letter-spacing:.02em; }
+    h2 { font-size:17px; }
+    h3 { font-size:14px; }
+    header p { color:#b4d3dc; font:13px/1.7 ui-monospace,monospace; }
+    main { max-width:1220px; margin:auto; padding:22px; display:grid; grid-template-columns:minmax(300px, .9fr) minmax(340px, 1.1fr); gap:18px; align-items:start; }
+    .stack { display:grid; gap:18px; min-width:0; }
+    .panel { background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:17px; min-width:0; }
+    form { display:grid; gap:11px; }
+    label { display:block; font-weight:600; margin-bottom:4px; }
+    button,input,textarea,select { font:inherit; }
+    input,textarea,select { width:100%; color:inherit; background:white; border:1px solid #aabfc8; border-radius:7px; padding:7px 9px; }
+    textarea { min-height:100px; resize:vertical; }
+    button { background:white; border:1px solid #aabfc8; border-radius:7px; color:inherit; padding:6px 11px; cursor:pointer; }
+    button.primary { background:var(--accent); color:white; border-color:var(--accent); }
+    button:disabled { opacity:.55; cursor:default; }
+    button:hover:not(:disabled) { box-shadow:0 0 0 2px #08666d30; }
+    :focus-visible { outline:2px solid #0a7b8f; outline-offset:3px; }
+    .actions, .heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+    .actions { justify-content:flex-start; }
+    .muted, small { color:var(--muted); }
+    #status.error { color:#a12827; }
+    #expected, #answer { margin-top:8px; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .source-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+    .source-actions pre { flex-basis:100%; }
+    .evidence { display:grid; gap:9px; margin-top:10px; }
+    details { border:1px solid var(--line); border-radius:7px; padding:8px 10px; }
+    details:target, details.cited { border-color:#64a3a5; }
+    details summary { cursor:pointer; overflow-wrap:anywhere; }
+    pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0; font:13px/1.6 ui-monospace,monospace; }
+    a { color:var(--accent); }
+    @media (max-width:740px) { main { grid-template-columns:minmax(0,1fr); padding:12px; } header { padding:16px; } }
+  </style>
+</head>
+<body>
+  <header><h1>海洋知识 RAG 调试台</h1><p>Qwen · qwen3.5-35b-a3b</p></header>
+  <main>
+    <div class="stack">
+      <form class="panel" id="query">
+        <div><label for="question">海洋知识问题</label><textarea id="question" required maxlength="2000" placeholder="GLORYS12V1 手册中 so 的单位是什么？"></textarea></div>
+        <div><label for="product">产品范围 <small>可选</small></label><input id="product" maxlength="120" placeholder="例如 GLORYS12V1"></div>
+        <div class="actions">
+          <button class="primary" type="submit" value="ask">生成回答</button>
+          <button type="submit" value="search">仅检索</button>
+        </div>
+        <p id="status" class="muted" role="status" aria-live="polite"></p>
+      </form>
+      <section class="panel">
+        <label for="examples">评测样例</label>
+        <select id="examples"><option value="">选择一道题</option></select>
+        <p id="expected" class="muted"></p>
+      </section>
+      <section class="panel" aria-live="polite">
+        <h2>回答</h2>
+        <div id="answer" class="muted">点击「生成回答」查看结果。</div>
+      </section>
+    </div>
+    <section class="panel">
+      <div class="heading"><h2>检索证据</h2><small id="index-version"></small></div>
+      <div id="evidence" class="evidence"><p class="muted">检索后可展开片段查看原文。</p></div>
+      <details id="response-panel" hidden><summary>原始 JSON</summary><pre id="response"></pre></details>
+    </section>
+  </main>
+  <script>
+    const byId = id => document.getElementById(id);
+    const form = byId('query');
+    const status = byId('status');
+    const examples = byId('examples');
+    let questions = [];
+
+    async function request(path, options) {
+      const response = await fetch(path, options);
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || '请求失败。');
+      return body;
+    }
+
+    function sourceLink(url, text) {
+      const link = document.createElement('a');
+      link.href = url;
+      link.textContent = text;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      return link;
+    }
+
+    function render(result, mode) {
+      const evidence = byId('evidence');
+      const answer = byId('answer');
+      const cited = new Map((result.citations || []).map(source => [source.chunk_id, source.label]));
+      const cards = new Map();
+      evidence.replaceChildren();
+      answer.replaceChildren();
+      byId('index-version').textContent = '索引 ' + result.index_version;
+      byId('response').textContent = JSON.stringify(result, null, 2);
+      byId('response-panel').hidden = false;
+      if (!result.evidence.length) evidence.textContent = '没有匹配的原文。';
+      result.evidence.forEach((source, index) => {
+        const label = cited.get(source.chunk_id);
+        const card = document.createElement('details');
+        card.id = 'evidence-' + source.chunk_id;
+        card.open = index === 0;
+        card.classList.toggle('cited', Boolean(label));
+        const title = document.createElement('summary');
+        const location = source.anchors.length ? '第 ' + source.anchors.map(item => item.page).join('、') + ' 页' : source.symbol;
+        title.textContent = `${label ? '[' + label + '] ' : ''}${source.document_id.toUpperCase()} ${source.document_version} · ${location}`;
+        const reasons = document.createElement('p');
+        reasons.textContent = '检索依据：' + source.match_reasons.join('；');
+        const quote = document.createElement('pre');
+        const quotes = [...new Set((result.claims || []).filter(item => item.evidence === label).map(item => item.quote))];
+        quote.textContent = (source.fields.table_caption ? source.fields.table_caption + '\n' : '')
+          + (quotes.length ? quotes.join('\n\n') : source.excerpt);
+        const caption = document.createElement('p');
+        caption.textContent = (quotes.length ? '支持结论的原文' : '检索片段') + (source.section ? ' · ' + source.section : '');
+        const actions = document.createElement('div');
+        actions.className = 'source-actions';
+        if (source.anchors.length) {
+          for (const page of new Set(source.anchors.map(item => item.page))) {
+            actions.append(sourceLink(source.preview_url + '/' + page, '定位第 ' + page + ' 页'));
+          }
+        } else {
+          const entry = document.createElement('button');
+          entry.type = 'button';
+          entry.textContent = '查看原始 XML 条目';
+          const xml = document.createElement('pre');
+          xml.hidden = true;
+          entry.addEventListener('click', async () => {
+            if (!xml.hidden) { xml.hidden = true; return; }
+            xml.hidden = false;
+            try { xml.textContent = (await request(source.preview_url)).xml; }
+            catch (error) { xml.textContent = error.message; }
+          });
+          actions.append(entry, xml);
+        }
+        actions.append(sourceLink(source.original_url, '下载原件'), sourceLink(source.url, '官方来源'));
+        card.append(title, reasons, caption, quote, actions);
+        evidence.append(card);
+        if (label) cards.set(label, card);
+      });
+      if (mode !== 'ask') {
+        answer.textContent = '本次只检索原文。';
+        return;
+      }
+      for (const line of result.answer.split('\n')) {
+        const paragraph = document.createElement('p');
+        for (const token of line.split(/(\[E\d+\])/)) {
+          const card = cards.get(token.slice(1, -1));
+          if (!/^\[E\d+\]$/.test(token) || !card) {
+            paragraph.append(token);
+            continue;
+          }
+          const reference = document.createElement('a');
+          reference.href = '#' + card.id;
+          reference.textContent = token;
+          reference.addEventListener('click', () => { card.open = true; });
+          paragraph.append(reference);
+        }
+        answer.append(paragraph);
+      }
+    }
+
+    request('/api/examples').then(items => {
+      questions = items;
+      items.forEach(item => {
+        const option = document.createElement('option');
+        option.value = item.id;
+        option.textContent = item.id + ' · ' + item.question;
+        examples.append(option);
+      });
+    }).catch(() => { byId('expected').textContent = '评测样例加载失败。'; });
+
+    examples.addEventListener('change', () => {
+      const selected = questions.find(item => item.id === examples.value);
+      if (selected) {
+        byId('question').value = selected.question;
+        byId('product').value = selected.product || '';
+      }
+      byId('expected').textContent = selected ? '预期：' + selected.expected : '';
+    });
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const mode = event.submitter.value;
+      const buttons = form.querySelectorAll('button');
+      const input = { question: byId('question').value, product: byId('product').value };
+      buttons.forEach(button => { button.disabled = true; });
+      status.classList.remove('error');
+      status.textContent = mode === 'ask' ? '正在检索和生成回答…' : '正在检索…';
+      try {
+        render(await request('/api/' + mode, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input)
+        }), mode);
+        status.textContent = mode === 'ask' ? '问答完成' : '检索完成';
+      } catch (error) {
+        status.classList.add('error');
+        status.textContent = error.message;
+      } finally {
+        buttons.forEach(button => { button.disabled = false; });
+      }
+    });
+  </script>
+</body>
+</html>

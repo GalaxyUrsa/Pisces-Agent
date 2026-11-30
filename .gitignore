@@ -1,0 +1,9 @@
+frontend/node_modules/
+frontend/dist/
+/.venv/
+.DS_Store
+__pycache__/
+/config/deepseek-api-key
+/config/dashscope-api-key
+/backend/.react_state/
+/data/

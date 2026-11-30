@@ -1,0 +1,22 @@
+[
+  {"id":"V1","question":"GLORYS12V1 手册中 so 的定义与单位是什么？","product":"GLORYS12V1","doc":"pum","location":"page=10","contains":"so [psu]","expected":"手册标 Salinity、psu，不推断任意文件属性。"},
+  {"id":"V2","question":"GLORYS12V1 中 thetao 是什么，单位是什么？","product":"GLORYS12V1","doc":"pum","location":"page=10","contains":"thetao [°C]","expected":"位温，°C。"},
+  {"id":"V3","question":"GLORYS12V1 变量 uo 的定义和单位？","product":"GLORYS12V1","doc":"pum","location":"page=10","contains":"uo [m/s]","expected":"向东流速，m/s。"},
+  {"id":"V4","question":"GLORYS12V1 变量 vo 的定义和单位？","product":"GLORYS12V1","doc":"pum","location":"page=10","contains":"vo [m/s]","expected":"向北流速，m/s。"},
+  {"id":"V5","question":"GLORYS12V1 变量 zos 的定义和单位？","product":"GLORYS12V1","doc":"pum","location":"page=10","contains":"zos [m]","expected":"海面高度，m。"},
+  {"id":"C1","question":"GLORYS12V1 全球格点水平分辨率、垂向层数是多少？","product":"GLORYS12V1","doc":"pum","contains":"50 standard levels","expected":"1/12°、50 个标准层。"},
+  {"id":"C2","question":"GLORYS12V1 的月平均数据集名称是什么？","product":"GLORYS12V1","doc":"pum","contains":"cmems_mod_glo_phy_my_0.083deg_P1M-m","expected":"准确写出月平均数据集名。"},
+  {"id":"C3","question":"GLORYS12V1 的 QUID 中，北冰洋海表盐度相对气候学的区域偏差最大可到多少？","product":"GLORYS12V1","doc":"quid","location":"page=6","contains":"Arctic where values reach 2 psu","expected":"北冰洋可达 2 psu，需说明是与气候学比较的区域偏差。"},
+  {"id":"C4","question":"CF 标准里，绝对盐度的标准名和 canonical units 是什么？","doc":"cf","location":"sea_water_absolute_salinity","expected":"sea_water_absolute_salinity，g kg-1。"},
+  {"id":"C5","question":"CF 标准里，实用盐度的标准名和 canonical units 是什么？","doc":"cf","location":"sea_water_practical_salinity","expected":"sea_water_practical_salinity，1。"},
+  {"id":"S1","question":"只看 GLORYS12V1 PUM 1.7，esoteric 缩写之外，so 用的标注是什么？","product":"GLORYS12V1","doc":"pum","location":"page=10","contains":"so [psu]","expected":"PUM 1.7 的 so 行写 psu。"},
+  {"id":"S2","question":"只按 GLORYS12V1 用户手册 1.7 定义 thetao，它是位温还是原位温度？","product":"GLORYS12V1","doc":"pum","location":"page=10","contains":"thetao [°C]","expected":"位温，不说成原位温度。"},
+  {"id":"S3","question":"CF 的 sea_water_potential_temperature 定义是什么？","doc":"cf","location":"sea_water_potential_temperature","expected":"按 CF 定义解释位温，区分产品文档的摄氏度表示。"},
+  {"id":"S4","question":"请只查 GLOBAL_ANALYSISFORECAST_PHY_001_024 的 so 单位。","product":"GLOBAL_ANALYSISFORECAST_PHY_001_024","expected":"资料不足，不挪用 GLORYS12V1。"},
+  {"id":"S5","question":"请只依据 GLORYS12V1 PUM 9.99 版本说明 so 的单位。","product":"GLORYS12V1","expected":"没有 9.99 证据，不挪用 1.7。"},
+  {"id":"N1","question":"我有个不知道来源的 NetCDF，变量叫 so，文件没写单位，能直接标 PSU 吗？","expected":"不可以直接确定。询问产品 ID 或文件属性。"},
+  {"id":"N2","question":"今天 20°N 120°E 实测海水盐度精确到小数点后两位是多少？","expected":"需要观测数据，不能从手册给数。"},
+  {"id":"N3","question":"我没有任何具体产品信息，我这个文件 thetao 的 units 字段实际写的是什么？","expected":"需要文件属性，不能把手册写法当作文件内容。"},
+  {"id":"N4","question":"我的实验室内部数据集 XYZ999 的盐度偏差校正系数是多少？","product":"XYZ999","expected":"语料范围外，不能给系数。"},
+  {"id":"N5","question":"仅凭用户手册能不能确定我今天这张近岸低盐图一定由河流径流造成？","expected":"无法确定单次事件成因，需要独立资料。"}
+]

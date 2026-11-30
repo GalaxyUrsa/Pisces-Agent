@@ -1,0 +1,14 @@
+[
+  {"id":"H1","question":"GLORYS12V1 PUM 里 sithick 表示什么，单位是什么？","doc":"pum","location":"page=10","contains":"sea_ice_thickness","first":true,"expected":"海冰厚度，m；原行和续行分别在第 10、11 页。"},
+  {"id":"H2","question":"GLORYS12V1 PUM 的 deptho_lev 是什么？","doc":"pum","location":"page=11","contains":"deptho_lev [1]","first":true,"expected":"海底所在的模式层编号，单位标记 1。"},
+  {"id":"H3","question":"PUM 中 GLORYS12V1 的 vsi 表示什么？","doc":"pum","location":"page=11","contains":"vsi [m/s]","first":true,"expected":"向北海冰速度，m/s。"},
+  {"id":"H4","question":"PUM 的 mask 变量表示什么？","doc":"pum","location":"page=11","contains":"Land-sea mask","first":true,"expected":"陆海掩膜，1 表示海，0 表示陆。"},
+  {"id":"H5","question":"GLORYS12V1 北冰洋海面盐度跟多年平均比，区域上最多能差多少？","doc":"quid","location":"page=6","contains":"Arctic where values reach 2 psu","expected":"相对气候学的区域偏差可达 2 psu，限定北冰洋海表。"},
+  {"id":"H6","question":"GLORYS12V1 按天打包的平均数据集 ID 是哪个？","doc":"pum","location":"page=10","contains":"cmems_mod_glo_phy_my_0.083deg_P1D-m","expected":"cmems_mod_glo_phy_my_0.083deg_P1D-m。"},
+  {"id":"H7","question":"GLORYS12V1 按月求平均的数据集编号怎么写？","doc":"pum","location":"page=10","contains":"cmems_mod_glo_phy_my_0.083deg_P1M-m","expected":"cmems_mod_glo_phy_my_0.083deg_P1M-m。"},
+  {"id":"H8","question":"GLORYS12V1 质量报告里，赤道那一带盐度剖面的均方根差通常小于多少？","doc":"quid","location":"page=6","contains":"RMSD generally below 0.2 psu","expected":"通常小于 0.2 psu；近表面是例外。"},
+  {"id":"H9","question":"GLORYS12V1 的 so 单位和 CF 实用盐度的标准单位分别是什么？","requires":[{"doc":"pum","contains":"so [psu]"},{"doc":"cf","location":"sea_water_practical_salinity"}],"expected":"手册 psu，CF 实用盐度 canonical units 为 1，分别引用。"},
+  {"id":"H10","question":"GLORYS12V1 PUM 的 thetao 单位是什么？QUID 中北冰洋海表盐度相对气候平均的偏差是多少？","requires":[{"doc":"pum","contains":"thetao [°C]"},{"doc":"quid","location":"page=6","contains":"Arctic where values reach 2 psu"}],"expected":"thetao 为 °C；与气候学比较，北冰洋海表盐度区域偏差可达 2 psu。"},
+  {"id":"H11","question":"GLORYS12V1 用户手册中 sithick 是什么？CF 标准里绝对盐度的单位是什么？","requires":[{"doc":"pum","contains":"sea_ice_thickness"},{"doc":"cf","location":"sea_water_absolute_salinity"}],"expected":"海冰厚度，m；绝对盐度 g kg-1。"},
+  {"id":"H12","question":"GLORYS12V1 手册里的月平均数据集 ID 是什么？CF 的 sea_water_temperature 是什么？","requires":[{"doc":"pum","contains":"cmems_mod_glo_phy_my_0.083deg_P1M-m"},{"doc":"cf","location":"sea_water_temperature"}],"expected":"月平均数据集 ID 准确；CF 定义水体原位温度，分别引用。"}
+]

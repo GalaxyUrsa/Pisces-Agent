@@ -1,0 +1,5 @@
+[
+  {"id":"pum","file":"pum.pdf","product":"GLOBAL_MULTIYEAR_PHY_001_030","url":"https://documentation.marine.copernicus.eu/PUM/CMEMS-GLO-PUM-001-030.pdf"},
+  {"id":"quid","file":"quid.pdf","product":"GLOBAL_MULTIYEAR_PHY_001_030","url":"https://documentation.marine.copernicus.eu/QUID/CMEMS-GLO-QUID-001-030.pdf"},
+  {"id":"cf","file":"cf.xml","product":"","url":"https://cfconventions.org/Data/cf-standard-names/95/src/cf-standard-name-table.xml"}
+]

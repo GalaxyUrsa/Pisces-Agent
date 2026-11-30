@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+  <title>$title</title>
+  <style>
+    :root { --ink: #1e2d35; --muted: #4d5d63; --accent: #155e5a; --line: #c6d3d3; }
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 1.3rem; }
+    body { margin: 0; background: #fff; color: var(--ink); font: 16px/1.8 "Source Sans 3", "PingFang SC", "Microsoft YaHei", sans-serif; overflow-wrap: anywhere; }
+    .wrap { width: min(72rem, calc(100% - 3rem)); margin: 0 auto; }
+    .layout { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: clamp(1.4rem, 4vw, 3.4rem); padding: 3rem 0 4rem; }
+    nav { position: sticky; top: 1.5rem; align-self: start; border-left: 2px solid var(--line); padding-left: 1rem; }
+    nav a { display: block; font-size: .9rem; padding-block: .25rem; text-decoration: none; }
+    nav a:hover { text-decoration: underline; }
+    main { min-width: 0; }
+    h1, h2, h3 { color: #153942; line-height: 1.35; }
+    h1 { font-size: clamp(1.8rem, 4vw, 2.65rem); margin: 0 0 1.6rem; }
+    h2 { font-size: clamp(1.22rem, 2vw, 1.45rem); margin: 0 0 .9rem; }
+    h3 { font-size: 1.1rem; margin: 1.7rem 0 .6rem; }
+    header { border-top: .28rem solid var(--accent); padding-top: 1.5rem; }
+    header p { margin: 0; }
+    section { margin-top: 2.1rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+    article + article { margin-top: 1.7rem; }
+    p { margin: .65rem 0 .95rem; }
+    a { color: var(--accent); text-underline-offset: .17em; }
+    :focus-visible, :target { outline: 2px solid #14776e; outline-offset: 2px; }
+    td:target { background: #dceee5; outline-offset: -2px; }
+    .asset { margin: .3rem 0 1.5rem; }
+    figure img { display: block; max-width: 100%; height: auto; margin-inline: auto; }
+    figcaption, caption { text-align: start; font-weight: 600; font-size: .9rem; color: var(--muted); padding-block: .35rem; }
+    figcaption span { margin-right: .55rem; color: var(--accent); }
+    .original { display: block; font-size: .85rem; width: fit-content; margin-top: .35rem; }
+    .scroll { overflow: auto; max-height: 30rem; }
+    table { border-collapse: collapse; width: 100%; font-size: .9rem; font-variant-numeric: tabular-nums; }
+    .scope-table { margin: 1.15rem 0; }
+    th, td { padding: .45rem .55rem; text-align: start; border-bottom: 1px solid var(--line); vertical-align: top; }
+    thead th { background: #eaf1f1; }
+    tbody th { font-weight: 550; }
+    .sources { padding-inline-start: 1.4rem; }
+    .sources li + li, ol li + li { margin-top: .45rem; }
+
+    @media (max-width: 48rem) {
+      .wrap { width: calc(100% - 2rem); }
+      .layout { display: block; padding-top: 1rem; }
+      nav { position: static; display: flex; flex-wrap: wrap; gap: 0 .8rem; margin-bottom: .9rem; padding: 0; border: 0; }
+    }
+    @media print {
+      @page { size: A4; margin: 17mm; }
+      body { font-size: 11pt; }
+      .wrap { width: 100%; }
+      .layout { display: block; padding: 0; }
+      nav, .original { display: none; }
+      h1, h2, h3, caption { break-after: avoid; }
+      figure, tr { break-inside: avoid; }
+      .scroll { overflow: visible; max-height: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap layout">
+    <nav aria-label="报告目录">
+      <a href="#abstract">摘要</a>
+      <a href="#problem">1　研究问题与资料</a>
+      <a href="#method">2　分析方法</a>
+      <a href="#findings">3　结果</a>
+      <a href="#discussion">4　讨论与局限</a>
+      <a href="#conclusion">5　结论</a>
+      <a href="#sources">附录　复算依据</a>
+    </nav>
+    <main>
+      <header id="abstract">
+        <h1>$title</h1>
+        <h2>摘要</h2>
+        <p>$abstract</p>
+      </header>
+      <section id="problem">
+        <h2>1　研究问题与资料</h2>
+        <p>$scope</p>
+        $materials
+      </section>
+      <section id="method">
+        <h2>2　分析方法</h2>
+        $methods
+      </section>
+      <section id="findings">
+        <h2>3　结果</h2>
+        $findings
+      </section>
+      <section id="discussion">
+        <h2>4　讨论与局限</h2>
+        $limitations
+      </section>
+      <section id="conclusion">
+        <h2>5　结论</h2>
+        <ol>$conclusions</ol>
+      </section>
+      <section id="sources">
+        <h2>附录　数据与复算依据</h2>
+        <ul class="sources">$sources</ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
