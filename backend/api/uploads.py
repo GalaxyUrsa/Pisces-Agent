@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from backend.react_agent.capabilities import ToolError
 from backend.react_agent.data_formats import (
     MAX_BINARY_UPLOAD, MAX_UPLOAD_FILES, MAX_TEXT_UPLOAD, MAX_UPLOAD, MIB,
-    NUMPY_SUFFIXES, TEXT_SUFFIXES, UploadTooLarge, numpy_metadata, upload_suffix,
+    NETCDF_SUFFIXES, NUMPY_SUFFIXES, TEXT_SUFFIXES, UploadTooLarge, numpy_metadata, upload_suffix,
 )
 from backend.react_agent.local_inputs import file_info
 from backend.react_agent.sandbox import run_python
@@ -88,7 +88,7 @@ def stage_uploads(files: list[UploadFile], directory: Path):
                 raise
             except (OSError, ValueError, BadZipFile, RuntimeError, EOFError, StructError, CompressionError) as error:
                 raise ValueError(f"{name} 不是可读取的 NumPy 文件。{error}") from error
-        if suffix == ".nc":
+        if suffix in NETCDF_SUFFIXES:
             netcdf[name] = file_info(path)
         blob = digest.hexdigest()
         records[name] = {"blob": blob, "size": size}

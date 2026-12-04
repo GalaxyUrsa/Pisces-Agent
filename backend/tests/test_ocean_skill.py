@@ -80,6 +80,17 @@ class OceanSkillTests(unittest.TestCase):
             negative, = [fact for fact in sound["facts"] if fact.title == "区域均值超限事件"]
             self.assertTrue(any(isinstance(part, str) and "4 个超限采样，合格事件数为 0" in part for part in negative.text))
 
+            from backend.api.reports import generate
+            from backend.tests.test_v1_patch import Editor
+            report = generate(store, conversation, "pending-report", {
+                **new_task("生成完整报告"), "report_mode": "full", "report_source_tasks": [flow["turn"]["task_id"]],
+            }, Editor())
+            html = report["artifacts"][0]["data"].decode()
+            summary = html.split('id="summary">', 1)[1].split("</section>", 1)[0]
+            self.assertIn("发生范围超限事件", summary)
+            self.assertIn("2023-10-02", summary)
+            self.assertIn("采样", summary)
+
     def test_skill_and_file_inspection_survive_clarification_and_feed_followup(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

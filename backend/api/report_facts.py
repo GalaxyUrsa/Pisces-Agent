@@ -1,13 +1,18 @@
 """Extract report statements and their original cells from delivered analysis."""
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from dataclasses import dataclass, replace
 from itertools import chain
+import csv
+import io
+import json
 import math
-import operator
+import re
+from datetime import date
 from typing import Callable
 
 
-EVENT_OPERATORS = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le}
+import pandas as pd
+
+from backend.react_agent.event_rules import THRESHOLD_OPERATORS as EVENT_OPERATORS, mark_events
 EVENT_TARGETS = {"point": "指定格点", "region_mean": "区域均值", "exceed_area_km2": "超限面积",
                  "exceed_fraction": "超限面积占有效面积的比例"}
 
@@ -46,69 +51,207 @@ def verified_threshold_events(rows, metadata):
     status = metadata.get("event_status")
     compare = EVENT_OPERATORS.get(metadata.get("event_operator"))
     limit, minimum = (number(metadata.get(key)) for key in ("event_threshold", "min_samples"))
-    if (not rows or status not in {"occurred", "not_occurred"} or target not in EVENT_TARGETS or
-            compare is None or limit is None or not minimum or minimum < 1):
+    if (not rows or status not in {"occurred", "not_occurred"} or target not in EVENT_TARGETS
+            or compare is None or limit is None or not minimum or minimum < 1 or not minimum.is_integer()
+            or metadata.get("time_count", len(rows)) != len(rows)):
         return None
     try:
-        ordered = sorted((datetime.fromisoformat(record["time"]), index) for index, record in rows.items())
-    except (KeyError, TypeError, ValueError):
-        return None
-    stamp_index = {stamp: position for position, (stamp, _) in enumerate(ordered)}
-    if len(stamp_index) != len(rows):
+        ordered = sorted((pd.Timestamp(record["time"]), index) for index, record in rows.items())
+        if any(pd.isna(stamp) for stamp, _ in ordered) or len({stamp for stamp, _ in ordered}) != len(rows):
+            return None
+        cadence = number(metadata.get("cadence_hours"))
+        interval = pd.to_timedelta(cadence, unit="h") if cadence is not None else None
+    except (KeyError, TypeError, ValueError, OverflowError):
         return None
     coverage_limit = number(metadata.get("min_region_coverage"))
     minimum_duration = number(metadata.get("min_duration_hours"))
-    cadence = number(metadata.get("cadence_hours"))
-    flags, events = [], []
-    for position, (_, index) in enumerate(ordered):
+    replay, bounds = [], {}
+    has_windows = all({"sample_window_start", "sample_window_end"} <= record.keys() for record in rows.values())
+    for stamp, index in ordered:
         record = rows[index]
         measured = number(record.get("event_value"))
         coverage = number(record.get("region_coverage"))
-        expected = None if measured is None or (coverage_limit is not None and
-                                                 (coverage is None or coverage < coverage_limit)) else compare(measured, limit)
+        unavailable = measured is None or (coverage_limit is not None and (coverage is None or coverage < coverage_limit))
+        if record.get("event_sample_gap") and not unavailable:
+            return None
+        gap = (record.get("event_sample_gap") or "事件目标缺少有效观测或覆盖不足") if unavailable else None
+        expected = None if gap else compare(measured, limit)
         flag = record.get("event_exceeds")
-        parsed = "" if flag is None else str(flag).lower()
-        if (parsed != ("" if expected is None else str(expected).lower()) or
-                (target != "point" and measured != number(record.get(target))) or
-                record.get("event_status") != status or record.get("event_target") != target or
-                record.get("event_operator") != metadata.get("event_operator") or
-                (record.get("event_units") or None) != metadata.get("event_units") or
-                number(record.get("event_threshold")) != limit or number(record.get("min_samples")) != minimum or
-                number(record.get("min_region_coverage")) != coverage_limit or
-                number(record.get("min_duration_hours")) != minimum_duration):
+        if (str(flag).lower() if flag is not None else "") != ("" if expected is None else str(expected).lower()):
             return None
-        flags.append(expected)
-        if record.get("event_number") in (None, ""):
-            continue
-        samples = number(record.get("event_samples"))
-        duration = number(record.get("event_duration_hours"))
-        try:
-            first = stamp_index[datetime.fromisoformat(record["event_start"])]
-        except (KeyError, TypeError, ValueError):
+        if ((target != "point" and measured != number(record.get(target))) or record.get("event_status") != status
+                or record.get("event_target") != target or record.get("event_operator") != metadata.get("event_operator")
+                or (record.get("event_units") or None) != metadata.get("event_units")
+                or number(record.get("event_threshold")) != limit or number(record.get("min_samples")) != minimum
+                or number(record.get("min_region_coverage")) != coverage_limit
+                or number(record.get("min_duration_hours")) != minimum_duration):
             return None
-        stamps = [stamp for stamp, _ in ordered[first:position + 1]]
-        if (not stamps or (events and first <= events[-1][0]) or record.get("event_end") != record["time"] or
-                number(record["event_number"]) != len(events) + 1 or samples != len(stamps) or samples < minimum or
-                not all(flags[first:position + 1]) or
-                (minimum_duration is not None and (duration is None or duration < minimum_duration)) or
-                any(cadence is None or not math.isclose((b - a) / timedelta(hours=1), cadence)
-                    for a, b in zip(stamps, stamps[1:]))):
-            return None
-        extreme = max if metadata["event_operator"] in {">", ">="} else min
-        peak = extreme((rows[index] for _, index in ordered[first:position + 1]),
-                       key=lambda sample: number(sample["event_value"]))
-        if (number(record.get("event_peak")) != number(peak["event_value"]) or
-                record.get("event_peak_time") != peak["time"]):
-            return None
-        events.append((position, index))
-    if (len(events) != number(metadata.get("event_count")) or
-            (status == "occurred") != bool(events) or
-            (status == "not_occurred" and (None in flags or metadata.get("event_evidence_gaps")))):
+        replay.append({"time": record["time"], "event_value": measured, "event_sample_gap": gap})
+        left, right = (record.get(key) for key in ("sample_window_start", "sample_window_end"))
+        if left or right:
+            try:
+                left, right = pd.Timestamp(left), pd.Timestamp(right)
+                if not left <= stamp <= right or left >= right:
+                    return None
+            except (ValueError, TypeError):
+                return None
+            bounds[stamp] = (left, right)
+
+    rule = {"event_operator": metadata["event_operator"], "event_threshold": limit,
+            "min_samples": int(minimum), "min_duration_hours": minimum_duration}
+    gaps = {"请求日期缺少采样"} if metadata.get("event_missing_dates") else set()
+    count = mark_events(replay, rule, interval, bounds, metadata.get("discrete_dates", False), gaps)
+    if (count != number(metadata.get("event_count")) or (status == "occurred") != bool(count)
+            or (status == "not_occurred" and (gaps or metadata.get("event_evidence_gaps")))):
         return None
-    return [index for _, index in ordered], [index for _, index in events], flags.count(True)
+    events = []
+    for (_, index), computed in zip(ordered, replay):
+        record = rows[index]
+        if any(number(record.get(key)) != computed[key] for key in (
+            "event_number", "event_samples", "event_peak", "event_duration_hours"
+        )):
+            return None
+        if any((record.get(key) or None) != computed[key] for key in ("event_start", "event_end", "event_peak_time")):
+            return None
+        if has_windows and any(
+            ("" if record.get(key) is None else str(record[key]).lower())
+            != ("" if computed[key] is None else str(computed[key]).lower())
+            for key in ("event_left_censored", "event_right_censored")
+        ):
+            return None
+        if computed["event_number"] is not None:
+            events.append(index)
+    return [index for _, index in ordered], events, sum(row["event_exceeds"] is True for row in replay)
 
 
-def extract_facts(source, table, metadata, row_numbers=None):
+def daily_temperature_facts(source, header, rows, metadata, cell, series=None):
+    """Recognize comparable daily temperatures while keeping original column offsets."""
+    keys = ("A_mean", "B_mean", "A_minus_B")
+    tagged = [f"{key}_degC" for key in keys]
+    if any(name.startswith(("A_mean_", "B_mean_", "A_minus_B_")) for name in header):
+        if not all(any(h.startswith(key + "_") for h in header) for key in keys):
+            return None
+        if metadata.get("units") not in (None, "", "degC", "°C", "℃") or not all(name in header for name in tagged) or any(
+                sum(h == key or h.startswith(key + "_") for h in header) != 1 for key in keys):
+            return [], ["两区均值与差值的单位或列义无法一致确认。"]
+        a, b, diff = tagged
+    elif metadata.get("mode") == "compare" and metadata.get("units") in {"degC", "°C", "℃"} and set(keys) <= set(header):
+        a, b, diff = keys
+    else:
+        return None
+    stamp = "date" if "date" in header else "time"
+    if not {stamp, "A_coverage", "B_coverage"} <= set(header):
+        return [], ["逐日对比缺少日期或两区有效覆盖率。"]
+    if metadata.get("series"):
+        return None
+    days, valid, facts, gaps = set(), [], [], []
+    floor = number(metadata.get("min_valid_area_fraction"))
+    for row, record in rows.items():
+        try:
+            raw = str(record[stamp])
+            day = date.fromisoformat(raw.removesuffix("T00:00:00"))
+        except (ValueError, KeyError):
+            return [], ["日期列不能确认为逐日记录。"]
+        if day in days:
+            return [], ["同一日期存在多条记录，无法确认逐日对比口径。"]
+        days.add(day)
+        ac, bc = (number(record.get(key)) for key in ("A_coverage", "B_coverage"))
+        if any(c is None or not 0 <= c <= 1 for c in (ac, bc)):
+            gaps.append(f"{day} 的有效覆盖率无法核实。")
+            continue
+        if not all(key in record for key in (a, b, diff)):
+            gaps.append(f"{day} 的均值或差值列缺失。")
+            continue
+        delta = number(record.get(diff))
+        if delta is None and record.get(diff) in ("", None):
+            # Only use a scripted cutoff when the note agrees with the actual coverage cell.
+            note = re.fullmatch(r"blank: ([AB]) coverage ([0-9.]+) < ([0-9.]+)", str(record.get("note", "")))
+            local_floor = floor
+            if note and number(note[2]) == (ac if note[1] == "A" else bc):
+                local_floor = floor if floor is not None else number(note[3])
+            low = [k for k,c in (("A", ac), ("B", bc)) if local_floor is not None and c < local_floor <= 1]
+            if low:
+                coverage = []
+                for key in low:
+                    coverage.extend((f"{key} 区有效覆盖率为 ", cell(row, key + "_coverage", lambda v: f"{v:.2%}".replace(".00%", "%")), "，"))
+                facts.append(Fact(f"{source}-gap-{row}", "覆盖不足", (
+                    cell(row, stamp), "，", *coverage, f"低于 {local_floor:.2%} 门槛，当日温差留空。".replace(".00%", "%"))))
+            else:
+                gaps.append(f"{day} 的原表没有差值，无法比较。")
+            continue
+        av, bv = number(record.get(a)), number(record.get(b))
+        if (None in (av, bv, delta) or min(ac, bc) <= 0 or (floor is not None and min(ac, bc) < floor)
+                or not math.isclose(av - bv, delta, abs_tol=1e-8, rel_tol=1e-8)):
+            gaps.append(f"{day} 的均值、覆盖率和差值未通过核对。")
+            continue
+        valid.append((day, row, delta))
+        if series is not None:
+            series.append((day.isoformat(), av, bv))
+    if not valid:
+        return facts, gaps
+    if series is not None:
+        plottable = {point[0] for point in series}
+        series.extend((day.isoformat(), None, None) for day in days if day.isoformat() not in plottable)
+    valid.sort()
+    lo, hi = min(valid, key=lambda x: abs(x[2])), max(valid, key=lambda x: abs(x[2]))
+    deltas = [entry[2] for entry in valid]
+    if min(deltas) > 0 or max(deltas) < 0:
+        warmer = "A" if min(deltas) > 0 else "B"
+        direction = warmer + (" 区均较暖" if len(valid) > 1 else " 区较暖")
+    elif min(deltas) < 0 < max(deltas):
+        direction = "两区温差方向发生反转"
+    elif min(deltas) == max(deltas) == 0:
+        direction = "两区均温相同"
+    else:
+        direction = "部分日期两区均温持平"
+
+    def magnitude(r):
+        return cell(r, diff, lambda v: f"{abs(v):.8g}")
+
+    interval = (magnitude(lo[1]),) if abs(lo[2]) == abs(hi[2]) else (magnitude(lo[1]), "–", magnitude(hi[1]))
+    headline = (f"{len(valid)} 个可比较日，{direction}，温差为 ", *interval, " °C")
+    facts.insert(0, Fact(source + "-daily", "逐日温差", headline))
+    # Describe up to two intervals around the largest gap. Dates stay explicit across missing days.
+    index = valid.index(hi)
+    start = max(0, min(index - 2, len(valid) - 3))
+    window = valid[start:start + 3]
+    day_format = "%Y年%m月%d日" if window[0][0].year != window[-1][0].year else "%m月%d日"
+
+    def date_cell(day, row):
+        shown = day.strftime(day_format).replace("月0", "月").lstrip("0")
+        return replace(cell(row, stamp), shown=shown)
+
+    def movement(old, new, key):
+        left, right = number(rows[old][key]), number(rows[new][key])
+        if left == right:
+            return ("仍为 ", cell(new, key), " °C")
+        return ("从 ", cell(old, key), " 升至 " if right > left else " 降至 ", cell(new, key), " °C")
+
+    day, row, first = window[0]
+    detail = [date_cell(day, row), "，"]
+    if first:
+        detail.extend(("A 区比 B 区暖 " if first > 0 else "B 区比 A 区暖 ", magnitude(row), " °C。"))
+    else:
+        detail.extend(("两区均温相同，都是 ", cell(row, a), " °C。"))
+    for (old_day, old, before), (new_day, new, after) in zip(window, window[1:]):
+        detail.extend((date_cell(new_day, new), "，"))
+        if (new_day - old_day).days > 1:
+            detail.extend(("与 ", date_cell(old_day, old), " 的记录相比，"))
+        detail.extend(("A 区", *movement(old, new, a), "，B 区", *movement(old, new, b), "，"))
+        if before * after < 0:
+            detail.append("转为 A 区较暖，相差 " if after > 0 else "转为 B 区较暖，相差 ")
+        elif abs(after) > abs(before):
+            detail.append("两区温差扩大到 ")
+        elif abs(after) < abs(before):
+            detail.append("两区温差缩小到 ")
+        else:
+            detail.append("两区温差仍为 ")
+        detail.extend((magnitude(new), " °C。"))
+    facts.insert(1, Fact(source + "-sequence", "温差变化", tuple(detail)))
+    return facts, gaps
+
+
+def extract_facts(source, table, metadata, row_numbers=None, *, full=False, daily_series=None):
     """Row numbers count data rows, including rows omitted from a run's preview."""
     if not table or len(table[0]) != len(set(table[0])):
         return [], ["表头缺失或重复"]
@@ -156,6 +299,11 @@ def extract_facts(source, table, metadata, row_numbers=None):
 
     def variable(row):
         return str(rows[row].get("variable") or metadata.get("variable") or "")
+
+    if row_numbers is None and (mode is None or full and mode == "compare"):
+        daily = daily_temperature_facts(source, header, rows, metadata, cell, daily_series)
+        if daily is not None:
+            return daily
 
     if mode == "change":
         for row in rows:
@@ -216,7 +364,9 @@ def extract_facts(source, table, metadata, row_numbers=None):
                      needed) and
                      all(0 < value(r, key) <= 1 for key in ("A_coverage", "B_coverage"))]
             if not valid:
-                gaps.append(f"{stamp or '所选时次'} 的 {name} 缺少两区可比的差值或覆盖率")
+                reasons = list(dict.fromkeys(rows[r]["comparison_gap"] for r in indices if rows[r].get("comparison_gap")))
+                detail = "、".join(reasons) or "缺少两区可比的差值或覆盖率"
+                gaps.append(f"{stamp or '所选时次'} 的 {name}：{detail}")
                 continue
             row = max(valid, key=lambda r: abs(value(r, "A_minus_B")))
             delta = value(row, "A_minus_B")
@@ -293,39 +443,14 @@ def extract_facts(source, table, metadata, row_numbers=None):
                 gaps.append("其他时段仍有证据缺口。" + "；".join(evidence_gaps))
             return facts, gaps
         target = "指定格点" if metadata.get("event_point") is not None else "区域均值"
-        observed = sorted((r for r in rows if value(r, "event_value") is not None), key=lambda r: rows[r].get("time") or "")
-        events = [r for r in observed if value(r, "event_number") is not None]
-        flags = [str(rows[r].get("event_exceeds")).lower() for r in observed]
-        consistent = bool(observed) and len({(rows[r].get("operator"), value(r, "threshold")) for r in observed}) == 1
-        for row, flag in zip(observed, flags):
-            compare = EVENT_OPERATORS.get(rows[row].get("operator"))
-            threshold = value(row, "threshold")
-            if not compare or threshold is None or not rows[row].get("time") or flag != str(
-                compare(value(row, "event_value"), threshold)
-            ).lower():
-                consistent = False
-        if consistent and all(flag == "false" for flag in flags) and not events:
-            add(f"event-{observed[0]}", f"{target}超限事件", when(observed[0]), " 至 ", when(observed[-1]),
-                f" 的 {len(observed)} 次有效观测中，{target}均未达到超限条件，事件数为 0。")
-        elif consistent and events and sum(value(r, "event_samples") or 0 for r in events) == flags.count("true") and all(
-            rows[r].get("event_start") and rows[r].get("event_end") and value(r, "event_samples") for r in events
-        ):
-            cadence = metadata.get("cadence_hours")
-            for row in events:
-                duration = ("，有采样时间边界支持的累计时长为 ", cell(row, "event_duration_hours"), " 小时") \
-                    if value(row, "event_duration_hours") is not None else ()
-                add(f"event-{row}", f"{target}超限事件", cell(row, "event_start"), " 至 ", cell(row, "event_end"),
-                    f" 的{target}事件包含 ", cell(row, "event_samples"), " 个采样",
-                    f"（预期间隔 {cadence:g} 小时）" if number(cadence) is not None else "",
-                    *duration, "。")
-        else:
-            gaps.append(f"缺少可判定连续超限的{target}记录")
+        gaps.append(f"旧版{target}超限记录缺少可复核的事件判据及连续采样证据")
     else:
         # Generic tables can support cell-level statements, without guessing a statistic or unit.
         context = [key for key in ("time", "date", "时间", "日期", "variable", "region", "区域", "depth") if key in columns]
         recognized = {"温度", "盐度", "声速", "流速", "temperature", "salinity", "thetao", "so",
-                      "A_minus_B", "region_mean", "A_mean", "B_mean", "value"}
-        metrics = [key for key in header if key in recognized or (mode and key.endswith(("_mean", "_coverage")))]
+                      "A_minus_B", "region_mean", "area_weighted_mean", "A_mean", "B_mean", "value"}
+        metrics = [key for key in header if key in recognized or key.startswith(("area_weighted_mean_", "difference_")) and not key.endswith("_unit")
+                   or (mode and key.endswith(("_mean", "_coverage")))]
         if not context:
             metrics = []
         for key in metrics:
@@ -334,9 +459,54 @@ def extract_facts(source, table, metadata, row_numbers=None):
                 locations = [(f"{column} ", cell(row, column), " ") for column in context
                              if rows[row].get(column) not in (None, "")]
                 measured = percent(row, key) if key.endswith("_coverage") and mode else cell(row, key)
-                suffix = "" if key.endswith("_coverage") else unit(row)
+                unit_key = ("difference_unit" if key.startswith("difference_") and "difference_unit" in columns
+                            else "unit" if "unit" in columns else "units")
+                suffix = "" if key.endswith("_coverage") else unit(row, unit_key)
                 add(f"cell-{row}-{columns[key]}", "原表记录", *chain.from_iterable(locations),
                     f"中的 {key} 为 ", measured, suffix, "。")
     if not facts and not gaps:
         gaps.append("缺少含时次或空间范围及明确统计列的数值记录")
     return facts, gaps
+
+
+def source_table(payload, kind):
+    data = payload.decode("utf-8-sig")
+    if kind == "csv":
+        return list(csv.reader(io.StringIO(data)))
+    value = json.loads(data)
+    rows = value.get("rows") if isinstance(value, dict) else value
+    if isinstance(rows, list) and rows and all(isinstance(row, dict) for row in rows):
+        keys = list(dict.fromkeys(key for row in rows for key in row))
+        return [keys, *[[row.get(key) for key in keys] for row in rows]]
+    return [["JSON"], [json.dumps(value, ensure_ascii=False)]]
+
+def check_weighted_means(file):
+    """Positive valid area and a missing area-weighted mean cannot describe the same sample."""
+    if file["kind"] != "csv":
+        return
+    for row in csv.DictReader(io.StringIO(file["data"].decode("utf-8-sig"))):
+        if not any((number(row.get(key)) or 0) > 0 for key in ("valid_area_fraction", "coverage_fraction", "region_coverage")):
+            continue
+        for key, raw in row.items():
+            if key and (key in {"region_mean", "area_weighted_mean"} or key.startswith("area_weighted_mean_")) and number(raw) is None:
+                raise ValueError(f"有效面积大于零，但 {key} 缺少有限均值，请检查缺测值掩膜和加权分母。")
+
+
+def chat_evidence(file, metadata):
+    """Render the same verified facts as reports, keeping original coordinates and raw values."""
+    if file["kind"] not in {"csv", "json"} or not file.get("data"):
+        return []
+    try:
+        rows = source_table(file["data"], file["kind"])
+        facts, _ = extract_facts(file["artifact_id"], rows, metadata)
+    except (ValueError, UnicodeError, csv.Error, KeyError, TypeError, IndexError):
+        return []
+    items = []
+    for fact in facts[:8]:
+        cells = [p for p in fact.text if isinstance(p, Cell)]
+        if cells:
+            items.append({"id": fact.id, "artifact_id": file["artifact_id"],
+                          "statement": "".join(p.shown if isinstance(p, Cell) else p for p in fact.text),
+                          "cells": [{"row": c.row, "column": c.column, "index": c.index, "value": c.value}
+                                    for c in cells]})
+    return items

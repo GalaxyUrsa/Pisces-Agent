@@ -12,11 +12,11 @@ from .data_formats import UPLOAD_SUFFIXES
 QUOTED = re.compile(r'`([^`\r\n]+)`|"([^"\r\n]+)"|\'([^\'\r\n]+)\'|“([^”\r\n]+)”|‘([^’\r\n]+)’')
 UNQUOTED = re.compile(
     r"(?<![\w./:~%\\-])(?:/|~/|\./|\.\./|[\w.-]+/)"
-    r"[^\s`'\"“”‘’<>|?*:\\\[\](),，。；;、：！？！（）]+?\.(?:nc|csv|json|npy|npz)"
+    r"[^\s`'\"“”‘’<>|?*:\\\[\](),，。；;、：！？！（）]+?\.(?:nc4?|csv|json|npy|npz)"
     r"(?![A-Za-z0-9_./%\-])",
     re.IGNORECASE,
 )
-PATH_LINE = re.compile(r"^(?:/|~/|\./|\.\./|[\w.-]+/).+\.(?:nc|csv|json|npy|npz)$", re.IGNORECASE)
+PATH_LINE = re.compile(r"^(?:/|~/|\./|\.\./|[\w.-]+/).+\.(?:nc4?|csv|json|npy|npz)$", re.IGNORECASE)
 
 
 class LocalInput(TypedDict):

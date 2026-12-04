@@ -99,7 +99,8 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(state['status'], 'waiting_input')
             answer = {'question_id': state['question']['id'], 'answer': 'short'}
             self.assertEqual(client.post(f'{task_url}/answers', json=answer).status_code, 202)
-            self.assertEqual(client.post(f'{task_url}/answers', json=answer).status_code, 409)
+            self.assertEqual(client.post(f'{task_url}/answers', json=answer).json()['id'], task_id)
+            self.assertEqual(client.post(f'{task_url}/answers', json={**answer, 'answer': 'other'}).status_code, 409)
             for attempt in range(100):
                 state = client.get(task_url).json()['state']
                 if state['status'] != 'running':

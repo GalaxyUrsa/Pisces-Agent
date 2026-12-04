@@ -151,6 +151,57 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(result["status"], "succeeded")
         self.assertEqual([source["chunk_id"] for source in result["sources"]], ["one", "two"])
 
+    def test_standalone_ocean_variable_definition_searches_before_model_routing(self):
+        identifier = "manual-so"
+        source = {"chunk_id": identifier, "kind": "variable", "url": "https://example.com/pum.pdf",
+                  "symbol": "so", "excerpt": "so [psu]\nSalinity\nsea_water_salinity",
+                  "fields": {"units": "psu", "description": "Salinity", "standard_name": "sea_water_salinity"}}
+
+        def route(_):
+            self.fail("明确的变量释义应先走本地检索")
+
+        for goal in (
+            "so是什么？", "请问 `so` 指的是什么？", "什么是 so？", "解释一下 so 的含义",
+            "what is so", 'What does "SO" stand for in ocean data?',
+            "Could you tell me what the variable SO is?", "What are the units of so?",
+        ):
+            with self.subTest(goal=goal):
+                def search(question):
+                    self.assertEqual(question, goal)
+                    return {"sources": [source], "requests": [{"exact": True, "evidence_ids": [identifier]}]}
+
+                result = build_agent(Script(), {}, search_knowledge=search, route_model=route)(
+                    new_task(goal))
+                self.assertEqual((result["status"], result["model_calls"], result["tool_calls"]),
+                                 ("succeeded", 0, 1))
+                self.assertEqual(result["steps"][0]["observation"]["tool"], "search_ocean_knowledge")
+                self.assertEqual(result["sources"][0]["chunk_id"], identifier)
+                self.assertIn("海水盐度", result["answer"])
+                self.assertNotIn("海表盐度", result["answer"])
+
+    def test_variable_definition_keeps_actual_file_and_nonexact_queries_scoped(self):
+        source = {"chunk_id": "other", "symbol": "thetao", "kind": "variable"}
+        result = build_agent(Script(), {}, search_knowledge=lambda **_: {
+            "sources": [source], "requests": [{"exact": False, "evidence_ids": ["other"]}],
+        })(new_task("so是什么？"))
+        self.assertIn("未找到", result["answer"])
+        self.assertEqual(result["sources"], [])
+        result = build_agent(Script({"action": "finish", "answer": "以文件属性为准。"}), {},
+                             search_knowledge=lambda **_: self.fail("文件需走现有分析流程"))(
+            new_task("so是什么？", uploads={"data.nc": b"metadata"})
+        )
+        self.assertEqual(result["tool_calls"], 0)
+        self.assertEqual(result["model_calls"], 1)
+
+    def test_variable_definition_does_not_capture_english_or_compound_analysis(self):
+        for goal in ("What does so mean in English?", "What is so good about this?",
+                     "so I went to the store", "what is so and show a chart", "画 so 的分布"):
+            with self.subTest(goal=goal):
+                result = build_agent(Script({"action": "finish", "answer": "按问题原意处理"}), {},
+                                     search_knowledge=lambda **_: self.fail("此问法不属于独立变量释义"))(new_task(goal))
+                self.assertEqual(result["tool_calls"], 0)
+                self.assertEqual(result["model_calls"], 1)
+
     def test_knowledge_is_optional_and_file_results_still_work(self):
         with patch("backend.api.knowledge.search", side_effect=OSError("index unavailable")):
             from backend.api.knowledge import knowledge_tool

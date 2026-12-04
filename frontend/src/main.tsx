@@ -3,11 +3,24 @@ import type { FormEvent, ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { KnowledgePanel, type KnowledgeDoc } from './KnowledgePanel'
 import './style.css'
 
 type FileInfo = { name: string; size: number }
 type Artifact = FileInfo & { artifact_id: string; kind: string }
+type TableEvidence = { id: string; artifact_id: string; statement: string
+  cells: { row: number; index: number; column: string; value: string }[] }
+type ScopeCheck = { turn: number; run_id: string; differences: { field: string; baseline: unknown; current: unknown }[]
+  unknown: string[]; guidance: string; periods: (string | null)[][] }
 type Observation = { tool: string; result?: Record<string, unknown> & { artifacts?: Artifact[] } }
+type PlanStep = {
+  spec: { id: string; goal: string; tool: string; depends_on: string[]
+    inputs: { name: string; source: string; ref: string }[]; expected: string; science_check: string }
+  status: 'pending' | 'running' | 'review' | 'succeeded' | 'failed'
+  run_id?: string
+  artifact_ids?: string[]
+  message?: string
+}
 type Diagnostic = {
   message: string
   code: string
@@ -32,6 +45,7 @@ type Diagnostic = {
 type Source = {
   title: string
   url: string
+  column?: number
   chunk_id?: string
   excerpt?: string
   kind?: string
@@ -45,12 +59,24 @@ type Task = {
     kind?: string
     goal: string
     status: string
+    route?: { mode: 'DIRECT' | 'PLAN'; reason: string }
+    standard_bindings?: { field: string; value: string | number; chunk_id: string; location: string }[]
+    execution_mode?: 'DIRECT' | 'PLAN'
+    plan?: { version: number; revision_reason: string; steps: PlanStep[] }
+    inherited_answers?: number
+    retry_of?: string
+    plan_only?: boolean
+    report_prompt?: boolean
+    workflow_report?: boolean
+    analysis_ready?: boolean
+    table_evidence?: TableEvidence[]
+    comparison_checks?: ScopeCheck[]
     answer?: string
     error?: string
     diagnostic?: Diagnostic
     question?: { id: string; text: string }
     answers: { question: string; answer: string }[]
-    steps: { decision: unknown; observation?: Observation }[]
+    steps: { decision: { tool?: string; arguments?: { mode?: string } }; observation?: Observation }[]
     artifacts: Artifact[]
     outputs?: Required<Observation>[]
     sources?: Source[]
@@ -60,13 +86,14 @@ type Task = {
 }
 type Summary = { id: string; title: string; status: string | null }
 type Conversation = Summary & { tasks: Task[] }
-type Menu = 'files' | 'settings' | 'add'
+type Menu = 'knowledge' | 'files' | 'settings' | 'add' | 'report'
+type ReportMode = 'brief' | 'full'
 
 const mobile = '(max-width: 760px)'
 const models = ['DeepSeek V4.1 Flash', 'Qwen 3.5 27B', 'Qwen 3.5 35B-A3B', 'Qwen 3.8 27B'] as const
 type Model = typeof models[number]
 const formats = ['png', 'csv', 'json']
-const uploadFormats = ['.csv', '.json', '.nc', '.npy', '.npz']
+const uploadFormats = ['.csv', '.json', '.nc', '.nc4', '.npy', '.npz']
 const mib = 1024 * 1024
 
 function uploadIssue(files: File[]): string {
@@ -75,7 +102,7 @@ function uploadIssue(files: File[]): string {
   let text = 0
   for (const file of files) {
     const suffix = file.name.match(/\.[^.]+$/)?.[0].toLowerCase() ?? ''
-    if (!uploadFormats.includes(suffix)) return `${file.name} 的格式不受支持。请选 CSV、JSON、NC、NPY 或 NPZ。`
+    if (!uploadFormats.includes(suffix)) return `${file.name} 的格式不受支持。请选 CSV、JSON、NC、NC4、NPY 或 NPZ。`
     if (suffix === '.csv' || suffix === '.json') text += file.size
     else if (file.size > 256 * mib) return `${file.name} 超过单份 256 MiB 上限。`
     total += file.size
@@ -85,8 +112,12 @@ function uploadIssue(files: File[]): string {
   return ''
 }
 const statuses: Record<string, string> = {
-  running: '执行中', waiting_input: '待补参', succeeded: '已完成',
-  failed: '失败', blocked: '已受阻', interrupted: '已中断',
+  running: '执行中', waiting_input: '需要你确认', succeeded: '已完成',
+  failed: '失败', blocked: '已受阻', interrupted: '已中断', cancelled: '已放弃',
+}
+
+class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message) }
 }
 
 async function api<Result>(path: string, options?: RequestInit): Promise<Result> {
@@ -96,7 +127,7 @@ async function api<Result>(path: string, options?: RequestInit): Promise<Result>
     const response = await fetch('/v1' + path, { ...options, signal })
     if (!response.ok) {
       const error = await response.json().catch(() => ({}))
-      throw new Error(typeof error.detail === 'string' ? error.detail : `请求失败（${response.status}）`)
+      throw new ApiError(typeof error.detail === 'string' ? error.detail : `请求失败（${response.status}）`, response.status)
     }
     return response.status === 204 ? undefined as Result : await response.json()
   } catch (error) {
@@ -162,8 +193,9 @@ function Message({ user = false, children }: { user?: boolean; children: ReactNo
 }
 
 function taskArtifacts(state: Task['state']) {
+  const verified = new Set(state.plan?.steps.filter(step => step.status === 'succeeded').flatMap(step => step.artifact_ids ?? []))
   const files = state.status === 'succeeded' ? state.artifacts
-    : state.steps.flatMap(step => step.observation?.result?.artifacts ?? [])
+    : state.steps.flatMap(step => step.observation?.result?.artifacts ?? []).filter(file => verified.has(file.artifact_id))
   return [...new Map(files.map(file => [file.artifact_id, file])).values()]
 }
 
@@ -194,19 +226,31 @@ function AnswerSource({ source }: { source: Source }) {
     <div className="knowledge-links">
       {pages.map(page => <a className="source" key={page} href={`${original}/preview?page=${page}`}
         target="_blank" rel="noreferrer">定位第 {page} 页</a>)}
-      {source.kind === 'cf_entry' && <a className="source" href={`${original}/preview`}
+      {source.kind === 'uploaded' && !pages.length && <a className="source" href={original+'/preview'+(source.column ? '?column='+source.column : '')} target="_blank" rel="noreferrer">定位原记录</a>}
+      {source.kind === 'cf_entry'  && <a className="source" href={`${original}/preview`}
         target="_blank" rel="noreferrer">查看 XML 条目</a>}
       <a className="source" href={`${original}/original`}>下载原件</a>
     </div>
   </details>
 }
 
-function AnswerMarkdown({ text }: { text: string }) {
+function AnswerMarkdown({ text, evidence = [] }: { text: string; evidence?: TableEvidence[] }) {
   return <div className="markdown-answer">
     <Markdown skipHtml remarkPlugins={[remarkGfm]}
       urlTransform={url => /^(?:https?:\/\/|#)/i.test(url) ? url : ''}
       components={{
-        a: ({ href, children }) => href
+        a: ({ href, children }) => href?.startsWith('#evidence-')
+          ? evidence.some(item => href === '#evidence-' + item.id)
+            ? <a href={href} onClick={event => {
+              const target = document.getElementById(href.slice(1))
+              if (target instanceof HTMLDetailsElement) {
+                event.preventDefault()
+                target.open = true
+                target.scrollIntoView({ block: 'center' })
+                target.querySelector('summary')?.focus()
+              }
+            }}>{children}</a> : <span>{children}</span>
+          : href
           ? <a href={href} target={href.startsWith('#') ? undefined : '_blank'} rel="noreferrer">{children}</a>
           : <span>{children}</span>,
         img: ({ src, alt }) => src
@@ -246,19 +290,29 @@ function TaskDiagnostic({ diagnostic, notice, onContinue }: {
     <p><strong>{notice ? '报告已通过自动整理生成' : stages[stage] ?? '任务'}。</strong>{diagnostic.message}</p>
     {missing && <p>仍缺少 {missing}。</p>}
     {diagnostic.artifacts.length > 0 && <p>已保存的产物 {diagnostic.artifacts.map(file => file.name).join('、')}。</p>}
-    {!notice && <p>{diagnostic.suggestion}</p>}
+    {!notice && !onContinue && <p>{diagnostic.suggestion}</p>}
     <details>
-      <summary>错误详情</summary>
+      <summary>技术详情</summary>
       <dl>{fields.filter(([, value]) => value !== undefined && value !== '').map(([label, value]) =>
         <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>
       )}</dl>
     </details>
-    {onContinue && <button className="continue-task" type="button" onClick={onContinue}>补充要求继续</button>}
+    {onContinue && <button className="continue-task" type="button" onClick={onContinue}>重试这一步</button>}
   </div>
 }
 
-function TaskMessages({ task, id, onContinue }: { task: Task; id: string; onContinue?: () => void }) {
+function TaskMessages({ task, id, onContinue, onRecompute, onAbandon, onReport }: {
+  task: Task; id: string; onContinue?: () => void; onRecompute?: () => void; onAbandon?: () => void; onReport?: () => void
+}) {
   const { state } = task
+  const stepFiles = new Map(state.steps.flatMap(step =>
+    (step.observation?.result?.artifacts ?? []).map(file => [file.artifact_id, file] as const)))
+  const action = state.steps.at(-1)?.decision
+  const customAnalysis = state.steps.some(step => step.observation?.result?.custom_analysis === true)
+  const progress = action?.tool === 'analyze_ocean_grid'
+    ? action.arguments?.mode === 'inspect' ? '正在核对文件、变量和坐标' : '正在计算并核对网格结果'
+    : action?.tool === 'run_python' ? '正在运行计算' : '正在处理分析步骤'
+  const stepStatus = { pending: '待执行', running: '执行中', review: '待核验', succeeded: '已核验', failed: '需修订' }
   const outputs = (!state.answer || !state.steps.length) ? state.outputs?.flatMap(({ tool, result }, index) => {
     const value = (tool === 'run_python' || tool === 'analyze_ocean_grid') ? String(result.stdout ?? '')
       : tool === 'read_note' ? String(result.text ?? '')
@@ -270,18 +324,70 @@ function TaskMessages({ task, id, onContinue }: { task: Task; id: string; onCont
       : <pre className="tool-output" key={index}>{value}</pre>]
   }) : undefined
   return <>
-    <Message user>{state.goal}</Message>
-    {state.answers.map(({ question, answer }, index) => <Fragment key={index}>
+    {!state.retry_of && <Message user>{state.goal}</Message>}
+    {state.answers.slice(state.inherited_answers ?? 0).map(({ question, answer }, index) => <Fragment key={index}>
       <Message><AnswerMarkdown text={question} /></Message>
       <Message user>{answer}</Message>
     </Fragment>)}
     <Message>
-      {state.status !== 'succeeded' && <div className="status">{statuses[state.status] ?? state.status}</div>}
+      {state.retry_of && <small>从上次中断处继续</small>}
+      {state.status !== 'succeeded' && <div className="status">{state.status === 'running'
+        ? state.plan?.steps.find(step => step.status === 'running')?.spec.goal
+          ?? (state.kind === 'report' ? '正在整理报告' : state.steps.length ? progress : '正在理解请求')
+        : statuses[state.status] ?? state.status}</div>}
+      {state.answer && <AnswerMarkdown text={state.answer} evidence={state.table_evidence} />}
+      {customAnalysis && <p className="source">自定义分析 · 可在运行记录中复核脚本、输入和产物</p>}
+      {Boolean(state.standard_bindings?.length) && <details className="knowledge-source">
+        <summary>已采用的规范参数</summary>
+        <ul>{state.standard_bindings?.map(binding => <li key={binding.field}>
+          {binding.field} = {binding.value}{' '}
+          <a href={`/v1/knowledge/evidence/${binding.chunk_id}/preview`} target="_blank" rel="noreferrer">{binding.location}</a>
+        </li>)}</ul>
+      </details>}
+      {state.execution_mode === 'PLAN' && <details className="analysis-plan" open={state.plan_only || undefined}>
+        <summary>分析计划{(state.plan?.version ?? 0) > 1 ? ` · 第 ${state.plan?.version} 版` : ''}</summary>
+        {state.plan?.revision_reason && <p>{state.plan.revision_reason}</p>}
+        {state.plan?.steps.length ? <ol>
+          {state.plan.steps.map(step => <li key={step.spec.id}>
+            <details>
+              <summary><span>{step.spec.goal}</span><span className="plan-step-status">{stepStatus[step.status]}</span></summary>
+              <p>{step.spec.tool} · {step.spec.expected}</p>
+              {step.spec.inputs.length > 0 && <p>输入 {step.spec.inputs.map(item => item.name).join('、')}</p>}
+              {step.spec.depends_on.length > 0 && <p>依赖 {step.spec.depends_on.map(dep =>
+                state.plan?.steps.find(entry => entry.spec.id === dep)?.spec.goal ?? dep).join('、')}</p>}
+              {step.spec.science_check && <p>核验条件 {step.spec.science_check}</p>}
+              {step.message && <p>{step.message}</p>}
+              {step.status === 'succeeded' && step.artifact_ids?.map(ref => {
+                const file = stepFiles.get(ref)
+                return file && <a key={ref} className="source" href={artifactUrl(id, task, file)} download={file.name}>{file.name}</a>
+              })}
+            </details>
+          </li>)}
+        </ol> : state.status === 'running' && <p>正在制定执行步骤…</p>}
+        {state.analysis_ready && state.status === 'running' && <p>正在生成结论报告…</p>}
+      </details>}
       {state.status === 'waiting_input' && state.question && <AnswerMarkdown text={state.question.text} />}
+      {onAbandon && <button className="continue-task" type="button" onClick={onAbandon}>放弃补参</button>}
+      {state.diagnostic && state.plan?.steps.find(step => step.status === 'failed') && <p>未完成的步骤：{state.plan.steps.find(step => step.status === 'failed')?.spec.goal}</p>}
       {state.diagnostic
         ? <TaskDiagnostic diagnostic={state.diagnostic} notice={state.status === 'succeeded'} onContinue={onContinue} />
         : state.error && <div className="error" role="alert">{state.error}</div>}
-      {state.answer && <AnswerMarkdown text={state.answer} />}
+
+      {state.comparison_checks?.map(check => <details className="knowledge-source" key={check.run_id}>
+        <summary>与第 {check.turn} 轮的口径核对</summary>
+        <p>{check.periods.map(period => period.map(t => t || '未知').join(' 至 ')).join(' 对比 ')}</p>
+        {check.differences.map(d => <p key={d.field}>{d.field}：{JSON.stringify(d.baseline)} → {JSON.stringify(d.current)}</p>)}
+        {check.unknown.length > 0 && <p>待核实：{check.unknown.join('、')}</p>}
+        <p>{check.guidance}</p>
+      </details>)}
+      {state.table_evidence?.map(item => {
+        const file = state.artifacts.find(f => f.artifact_id === item.artifact_id)
+        return file && <details key={item.id} id={'evidence-' + item.id} className="chat-evidence">
+          <summary>{item.statement}</summary>
+          <ul>{item.cells.map((cell, i) => <li key={i}>数据行 {cell.row} · 第 {cell.index} 列 {cell.column} · <strong>{cell.value}</strong></li>)}</ul>
+          <a className="source" href={artifactUrl(id, task, file)} download={file.name}>下载原表 · {file.name}</a>
+        </details>
+      })}
       {!state.answer && outputs}
       {state.sources?.map(source => <AnswerSource key={source.chunk_id ?? source.url} source={source} />)}
       {taskArtifacts(state).map(file => {
@@ -296,11 +402,14 @@ function TaskMessages({ task, id, onContinue }: { task: Task; id: string; onCont
           </figcaption>
         </figure>
       })}
+      {onReport && <button data-menu type="button" className="continue-task" onClick={onReport}>生成结论报告</button>}
       <details className="run">
         <summary>运行记录</summary>
+        {state.route && <p>{state.route.mode} · {state.route.reason}</p>}
         {state.steps.length ? <pre>{JSON.stringify(state.steps, null, 2)}</pre>
-          : state.answer && outputs?.length ? outputs : <p>暂无记录</p>}
+          : state.answer && outputs?.length ? outputs : !state.route && <p>暂无记录</p>}
       </details>
+      {onRecompute && <button className="continue-task" type="button" onClick={onRecompute}>更正此分析</button>}
     </Message>
   </>
 }
@@ -409,15 +518,20 @@ function App() {
     const savedModel = localStorage.getItem('pisces-model')
     return models.find(option => option === savedModel) ?? models[0]
   })
+  const [knowledgeDoc, selectKnowledgeDoc] = useState<KnowledgeDoc | null>(null)
   const [goal, setGoal] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [selectedFormats, setSelectedFormats] = useState<string[]>([])
+  const [reportSources, setReportSources] = useState<string[]>([])
+  const [reportMode, setReportMode] = useState<ReportMode | null>(null)
+  const [supersedes, setSupersedes] = useState<Task | null>(null)
   const [readError, setReadError] = useState('')
   const [submitError, setSubmitError] = useState('')
   const [submissionStatus, setSubmissionStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
   const submission = useRef<string | null>(null)
+  const pendingAnswer = useRef<{ task: string; question: string } | null>(null)
   const submitting = useRef(false)
   const prompt = useRef<HTMLTextAreaElement>(null)
   const modelPicker = useRef<HTMLButtonElement>(null)
@@ -426,9 +540,14 @@ function App() {
   const scrollToLatest = useRef(true)
   const active = conversation?.tasks.at(-1)
   const waiting = active?.state.status === 'waiting_input'
+  const canAttach = !waiting || (active?.state.kind !== 'report' && !active?.state.analysis_ready)
   const running = active?.state.status === 'running'
   const loading = Boolean(id && !conversation)
   const title = conversation?.title ?? (id ? '对话' : '新建对话')
+  const evidenceTasks = (conversation?.tasks ?? []).filter(task => task.state.status === 'succeeded'
+    && task.state.kind !== 'report' && (task.state.artifacts.length > 0
+      || task.state.outputs?.some(output => output.tool === 'analyze_ocean_grid')))
+  const latestEvidence = evidenceTasks.at(-1)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -437,16 +556,21 @@ function App() {
     const isCurrent = () => !signal.aborted && selectedId.current === id
     async function refresh() {
       try {
-        const [summaries, detail] = await Promise.all([
+        const [summaries, detail] = await Promise.allSettled([
           api<Summary[]>('/conversations', { signal }),
           id ? api<Conversation>(`/conversations/${id}`, { signal }) : null,
         ])
         if (!isCurrent()) return
-        setHistory(summaries)
-        setConversation(detail)
-        setReadError('')
-      } catch (error) {
-        if (isCurrent()) setReadError((error as Error).message)
+        if (summaries.status === 'fulfilled') setHistory(summaries.value)
+        if (detail.status === 'fulfilled') setConversation(detail.value)
+        else if (detail.reason instanceof ApiError && detail.reason.status === 404) {
+          setConversation(null)
+          setConversationId(null)
+          return
+        }
+        const failure = detail.status === 'rejected' ? detail.reason
+          : summaries.status === 'rejected' ? summaries.reason : null
+        setReadError(failure ? (failure as Error).message : '')
       } finally {
         if (isCurrent()) timer = setTimeout(refresh, 2000)
       }
@@ -501,9 +625,11 @@ function App() {
     setGoal('')
     setFiles([])
     setSelectedFormats([])
+    setSupersedes(null)
     setSubmitError('')
     setReadError('')
     submission.current = null
+    pendingAnswer.current = null
     setConversationId(value)
     if (!value) prompt.current?.focus()
   }
@@ -546,16 +672,45 @@ function App() {
       ? previous.filter(item => item !== format) : [...previous, format])
   }
 
-  function continueFailedTask(task: Task) {
-    if (!goal.trim()) {
-      submission.current = null
-      const code = task.state.diagnostic?.code
-      setGoal(task.state.kind === 'report' ? task.state.goal
-        : code === 'NETCDF_DATE_UNAVAILABLE' ? '请继续上一轮分析，改用文件里的可用日期。'
-        : code === 'MISSING_ARTIFACTS' ? '请继续上一轮任务，沿用已有结果补齐缺少的产物。'
-        : '请继续上一轮任务，沿用已完成的结果，先处理失败的步骤。')
+  async function continueFailedTask(task: Task) {
+    if (!id || submitting.current) return
+    submitting.current = true
+    setBusy(true)
+    setSubmitError('')
+    try {
+      await api(`/conversations/${id}/tasks/${task.id}/retry`, { method: 'POST' })
+      scrollToLatest.current = true
+      setRevision(previous => previous + 1)
+    } catch (error) {
+      setSubmitError((error as Error).message)
+    } finally {
+      submitting.current = false
+      setBusy(false)
     }
-    prompt.current?.focus()
+  }
+
+  function openReport(source: Task) {
+    setReportSources([source.id])
+    setReportMode(null)
+    setMenu('report')
+  }
+
+  async function abandonQuestion(task: Task) {
+    if (!id || busy) return
+    setBusy(true)
+    setSubmitError('')
+    try {
+      await api(`/conversations/${id}/tasks/${task.id}/abandon`, { method: 'POST' })
+      setGoal('')
+      setFiles([])
+      submission.current = null
+      pendingAnswer.current = null
+      setRevision(previous => previous + 1)
+    } catch (error) {
+      setSubmitError((error as Error).message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -573,25 +728,42 @@ function App() {
         setConversationId(conversationId)
       }
       const path = `/conversations/${conversationId}/tasks`
-      if (waiting && active?.state.question) {
-        await api(`${path}/${active.id}/answers`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question_id: active.state.question.id, answer: goal }),
-        })
+      if (!pendingAnswer.current && waiting && active?.state.question) {
+        pendingAnswer.current = { task: active.id, question: active.state.question.id }
+      }
+      if (pendingAnswer.current) {
+        const clarification = pendingAnswer.current
+        if (files.length && canAttach) {
+          const body = new FormData()
+          body.append('question_id', clarification.question)
+          body.append('answer', goal)
+          files.forEach(file => body.append('files', file))
+          submission.current ??= crypto.randomUUID()
+          await uploadTask(`${path}/${clarification.task}/answers/uploads`, body, submission.current, setSubmissionStatus)
+        } else {
+          await api(`${path}/${clarification.task}/answers`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question_id: clarification.question, answer: goal }),
+          })
+        }
       } else {
         const body = new FormData()
         body.append('goal', goal)
+        if (knowledgeDoc) body.append('document_id', knowledgeDoc.id)
         body.append('model', model)
         body.append('formats', JSON.stringify(selectedFormats))
+        if (supersedes) body.append('supersedes_task_id', supersedes.id)
         files.forEach(file => body.append('files', file))
         submission.current ??= crypto.randomUUID()
         if (files.length) await uploadTask(path, body, submission.current, setSubmissionStatus)
         else await api(path, { method: 'POST', headers: { 'Idempotency-Key': submission.current }, body })
       }
       submission.current = null
+      pendingAnswer.current = null
       setGoal('')
       setFiles([])
       setSelectedFormats([])
+      setSupersedes(null)
       scrollToLatest.current = true
       setRevision(previous => previous + 1)
     } catch (error) {
@@ -603,21 +775,24 @@ function App() {
     }
   }
 
-  const reportRequest = useRef<{ conversation: string; model: Model; key: string } | null>(null)
+  const reportRequest = useRef<{ signature: string; key: string } | null>(null)
   async function generateReport() {
-    if (!id || running || waiting || submitting.current) return
+    if (!id || running || waiting || submitting.current || !reportSources.length || !reportMode) return
     submitting.current = true
     setBusy(true)
     setSubmitError('')
     try {
-      if (reportRequest.current?.conversation !== id || reportRequest.current.model !== model) {
-        reportRequest.current = { conversation: id, model, key: crypto.randomUUID() }
+      const body = JSON.stringify({ model, source_task_ids: [...reportSources].sort(), report_mode: reportMode })
+      const signature = id + body
+      if (reportRequest.current?.signature !== signature) {
+        reportRequest.current = { signature, key: crypto.randomUUID() }
       }
       await api(`/conversations/${id}/reports`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': reportRequest.current.key },
-        body: JSON.stringify({ model }),
+        body,
       })
       reportRequest.current = null
+      setMenu(null)
       scrollToLatest.current = true
       setRevision(previous => previous + 1)
     } catch (error) {
@@ -689,14 +864,42 @@ function App() {
         <h1 title={title}>{title}</h1>
         {conversation && <button className="icon-btn" type="button" disabled={busy} aria-label="重命名当前对话"
           title="重命名对话" onClick={() => setRenaming(conversation)}><Icon name="edit" /></button>}
-        {conversation?.tasks.some(task => task.state.kind !== 'report' && task.state.status === 'succeeded') &&
-          <button className="files-btn" type="button" disabled={busy || running || waiting}
-            onClick={generateReport}>生成结论报告</button>}
+        <button className="files-btn" data-menu type="button" aria-expanded={menu === 'knowledge'} onClick={() => toggleMenu('knowledge')}>{knowledgeDoc ? '只查 '+knowledgeDoc.name : '知识库'}</button>
+        {latestEvidence && <button className="files-btn" type="button" data-menu disabled={busy || running || waiting}
+          aria-expanded={menu === 'report'} aria-controls="report-options" onClick={() => {
+            if (menu === 'report') setMenu(null)
+            else openReport(latestEvidence)
+          }}>生成结论报告<Icon name="chevron" /></button>}
         <button className="files-btn" type="button" data-menu aria-expanded={menu === 'files'} onClick={() => toggleMenu('files')}>
           <Icon name="file" />文件<Icon name="chevron" />
         </button>
       </header>
+      {menu === 'knowledge' && <KnowledgePanel selected={knowledgeDoc} select={selectKnowledgeDoc} />}
       {menu === 'files' && <FilePanel conversation={conversation} close={() => setMenu(null)} />}
+      {menu === 'report' && <form id="report-options" className="panel file-panel report-sources" aria-label="结论报告选项"
+        data-menu onSubmit={event => { event.preventDefault(); void generateReport() }}>
+        <fieldset disabled={busy || running || waiting}>
+          <legend>报告模式</legend>
+          <label><input name="report-mode" type="radio" checked={reportMode === 'brief'}
+            onChange={() => setReportMode('brief')} />短摘要</label>
+          <label><input name="report-mode" type="radio" checked={reportMode === 'full'}
+            onChange={() => setReportMode('full')} />完整分析</label>
+        </fieldset>
+        <fieldset disabled={busy || running || waiting}>
+          <legend>分析来源</legend>
+          {evidenceTasks.map(task => <label key={task.id}>
+            <input type="checkbox" checked={reportSources.includes(task.id)}
+              disabled={reportSources.length >= 12 && !reportSources.includes(task.id)}
+              onChange={event => {
+                const checked = event.currentTarget.checked
+                setReportSources(previous => checked ? [...previous, task.id] : previous.filter(id => id !== task.id))
+              }} />{task.state.goal}
+          </label>)}
+        </fieldset>
+        <button className="continue-task" type="submit" disabled={busy || running || waiting || !reportSources.length || !reportMode}>
+          按所选分析出报
+        </button>
+      </form>}
       <section className="scroll-area" ref={scrollArea} aria-label="对话内容"
         onScroll={event => {
           const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
@@ -708,15 +911,28 @@ function App() {
             <Icon name="logo" /><h2>开始探索海洋数据</h2><p>上传数据，或告诉我你想分析什么。</p>
           </div>}
           {conversation?.tasks.map(task => <TaskMessages task={task} id={conversation.id} key={task.id}
-            onContinue={task.id === active?.id && !busy && !loading &&
-              ['failed', 'blocked', 'interrupted'].includes(task.state.status) ? () => continueFailedTask(task) : undefined} />)}
+            onReport={!busy && !running && !waiting && latestEvidence && (evidenceTasks.includes(task) || task.state.report_prompt)
+              ? () => openReport(task.state.report_prompt ? latestEvidence : task) : undefined}
+            onContinue={task.state.kind !== 'report' && task.id === active?.id && !busy && !loading &&
+              ['failed', 'blocked', 'interrupted'].includes(task.state.status) ? () => continueFailedTask(task) : undefined}
+            onAbandon={task.id === active?.id && waiting && !busy ? () => abandonQuestion(task) : undefined}
+            onRecompute={!busy && !running && !waiting && evidenceTasks.includes(task) ? () => {
+              setSupersedes(task)
+              if (!goal.trim()) setGoal(task.state.goal)
+              submission.current = null
+              prompt.current?.focus()
+            } : undefined} />)}
         </div>
       </section>
       <div className="composer-region">
         <div className="composer-wrap">
           {(readError || submitError) && <div className="error composer-error" role="alert">{submitError || readError}</div>}
           {submissionStatus && <div className="status composer-status" role="status">{submissionStatus}</div>}
-          {!waiting && (files.length > 0 || selectedFormats.length > 0) && <div className="attachments">
+          {(supersedes || files.length > 0 || selectedFormats.length > 0) && <div className="attachments">
+            {supersedes && <button className="chip" type="button" disabled={busy || running}
+              onClick={() => { setSupersedes(null); submission.current = null }}>
+              <span>更正：{supersedes.state.goal}</span><Icon name="close" />
+            </button>}
             {files.map(file => <button className="chip" type="button" disabled={busy || running} key={file.name}
               onClick={() => changeFiles(files.filter(item => item !== file))} aria-label={`移除 ${file.name}`}>
               <span>{file.name}</span><Icon name="close" />
@@ -728,12 +944,12 @@ function App() {
           </div>}
           <form className="composer" onSubmit={submit}>
             <button className="icon-btn add-btn" type="button" aria-label="添加数据或指定格式" data-menu
-              aria-expanded={menu === 'add'} disabled={busy || running || waiting || loading} onClick={() => toggleMenu('add')}>
+              aria-expanded={menu === 'add'} disabled={busy || running || !canAttach || loading} onClick={() => toggleMenu('add')}>
               <Icon name="plus" />
             </button>
             <textarea ref={prompt} rows={1} value={goal} maxLength={1500} disabled={busy || running || loading}
               aria-label={waiting ? '回复补充问题' : '分析目标'} placeholder={waiting ? '回复补充问题…' : running ? '任务执行中…' : id ? '继续提问…' : '输入分析目标…'}
-              onChange={event => { submission.current = null; setGoal(event.currentTarget.value) }}
+              onChange={event => { submission.current = null; pendingAnswer.current = null; setGoal(event.currentTarget.value) }}
               onKeyDown={event => {
                 if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
                 event.preventDefault()
@@ -745,9 +961,9 @@ function App() {
           </form>
           {menu === 'add' && <div className="panel add-panel" data-menu>
             <button className="upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" />上传数据</button>
-            <small>指定输出格式</small>
+            {!waiting && <><small>指定输出格式</small>
             <div className="format-row">{formats.map(format => <button type="button" key={format}
-              aria-pressed={selectedFormats.includes(format)} onClick={() => toggleFormat(format)}>{format.toUpperCase()}</button>)}</div>
+              aria-pressed={selectedFormats.includes(format)} onClick={() => toggleFormat(format)}>{format.toUpperCase()}</button>)}</div></>}
           </div>}
           <input ref={fileInput} type="file" accept={uploadFormats.join(',')} multiple hidden onChange={event => {
             const input = event.currentTarget

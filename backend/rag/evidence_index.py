@@ -196,7 +196,7 @@ def store_original(digest, payload):
 
 
 def ingest(database, refresh=False):
-    LOCAL.mkdir(exist_ok=True)
+    LOCAL.mkdir(parents=True, exist_ok=True)
     sources, records = [], []
     active = {}
     if database.is_file() and not refresh:

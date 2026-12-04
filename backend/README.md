@@ -34,11 +34,27 @@ curl -fsS http://127.0.0.1:8000/v1/knowledge/search \
 
 知识库初始化、独立调试和评测命令见 [RAG 管理说明](rag/README.md)。接口的证据中包含原件和预览地址。缺少索引时知识检索返回 HTTP 503，工作台依然可处理普通任务。
 
-样本 NetCDF 保存在 `data/datasets/`。任务中可用相对仓库根目录的文件路径或本地绝对路径指定数据，例如 `data/datasets/target_20231002.nc`。旧会话中的示例文件路径仍可识别。会话数据库、上传文件和报告保存在 `data/workbench/`，备份时请保留整个目录。
+在仓库根目录运行 `.venv/bin/python -m backend.create_sample`，生成 `data/datasets/pisces-demo.nc`。在工作台上传该合成样例，或在任务中引用相对仓库根目录的路径，也可以给出本地绝对路径。可以用样例比较经度 10° 与 12° 的两个子区，并生成报告。
+
+会话数据库、上传文件和报告默认保存在 `data/workbench/`。停止服务后，在仓库根目录执行维护命令。`--state` 可指定另一个数据目录。
+
+```sh
+.venv/bin/python -m backend.state_maintenance clean
+.venv/bin/python -m backend.state_maintenance backup /path/to/new-backup
+.venv/bin/python -m backend.state_maintenance --state /path/to/new-state restore /path/to/new-backup
+```
+
+`clean` 显示孤立文件数量和大小，加 `--apply` 后才回收空间。备份校验数据库和已引用文件，恢复目标使用新目录。原路径引用的文件与知识库索引需要另行备份。
 
 在仓库根目录运行 `.venv/bin/python -m backend.install_basemap`，安装固定版本的 Natural Earth 1:10m 陆地底图。数据及 SHA-256 清单保存在 `data/maps/`。内置地图离线读取底图。自写沙箱脚本先画格点，再调用 `draw_basemap(ax)`。画轨迹时可先用 `draw_basemap(ax, west=160, east=210, south=10, north=55)` 设置经纬度视窗，再用 `plot_map_track(ax, longitude, latitude)` 按输入顺序连线。缺少底图时，图上会标注「未加载海岸线」。[Natural Earth 数据](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/)
 
-工作台「上传数据」支持 CSV、JSON、NetCDF（.nc）、NPY 和 NPZ。每次最多 10 份，合计最多 600 MiB，二进制文件单份最多 256 MiB，CSV 和 JSON 合计最多 10 MiB。NetCDF 经纬度格点可直接用于海洋分析。NPY 和 NPZ 可检查形状、类型和键，再做统计或绘图。如果分析需要按经纬度、日期或深度定位，请附坐标和轴顺序。NPZ 解压上限为 600 MiB，NumPy 对象数组须先转换为普通数组。
+工作台「上传数据」支持 CSV、JSON、NetCDF（.nc、.nc4）、NPY 和 NPZ。每个任务最多 10 份，合计最多 600 MiB，二进制文件单份最多 256 MiB，CSV 和 JSON 合计最多 10 MiB。分析待补参时可以继续上传或放弃该轮任务。NetCDF 经纬度格点可直接用于海洋分析。NPY 和 NPZ 可检查形状、类型和键，再做统计或绘图。如果分析需要按经纬度、日期或深度定位，请附坐标和轴顺序。NPZ 解压上限为 600 MiB，NumPy 对象数组须先转换为普通数组。
+
+网格任务先检查选定文件，再按实际变量、单位和时间执行。组合分析由工作台按依赖推进，自写 Python 的科学计算会标记为「自定义分析」，可展开运行记录复核输入、脚本和产物。
+
+如需按知识库中的规范设置网格计算参数，导入带 `field`、`value` 字段的规范表，并在任务中明确点名采用该文档。固定阈值的规范记录还需提供与文件一致的 `variable` 和 `units`。例如，`threshold.value,18,thetao,degC` 和 `threshold.operator,>,thetao,` 可对应列 `field,value,variable,units`。如「按海温规范对 thetao 做阈值分析」会定位规范记录并保留采用的值及原文。文档仅有说明段落、记录冲突或单位无法核对时，工作台会请求补参。
+
+「生成结论报告」会打开模式和分析来源面板，来源预选最近一轮带证据的分析。API 可在 `POST /v1/conversations/{id}/reports` 提交 `source_task_ids` 和 `report_mode`（`brief` 短摘要，`full` 完整分析）。省略模式时通过现有补参接口选择。重算时使用「更正此分析」，或在提交新任务时附上 `supersedes_task_id`。补参附带文件时使用 `/answers/uploads` 的 multipart 入口，字段为 `question_id`、`answer` 和 `files`。
 
 接口示例（将 ID 替换为前一步返回值，任务返回后查询状态）：
 

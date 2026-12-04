@@ -1,0 +1,88 @@
+# Ocean Mixed-Layer Mean Analysis workflow
+
+## Workflow
+
+### Stage 1: Load target variable
+
+```python
+# IMPORTANT: Planner fills shared analysis scope here before instantiating tool calls.
+variables = ['temp', 'salt']  # Fixed temperature/salinity context in load order.
+lon_range = None  # <-- MODIFY: west/east bounds from the user query or selected workspace region.
+lat_range = None  # <-- MODIFY: south/north bounds from the user query or selected workspace region.
+time_range = None  # <-- MODIFY: analysis time window from the user query.
+depth_range = None  # <-- MODIFY: depth interval from query; surface requests may use [0, 0].
+
+var_data = load_dataset(
+    variable=variables[0],
+    lon_range=lon_range,
+    lat_range=lat_range,
+    time_range=time_range,
+    depth_range=depth_range,
+)
+```
+
+### Stage 2: Load temperature (for MLD diagnosis)
+
+```python
+temp_data = load_dataset(
+    variable=variables[0],
+    lon_range=lon_range,
+    lat_range=lat_range,
+    time_range=time_range,
+    depth_range=depth_range,
+)
+```
+
+### Stage 3: Load salinity (for MLD diagnosis)
+
+```python
+salt_data = load_dataset(
+    variable=variables[1],
+    lon_range=lon_range,
+    lat_range=lat_range,
+    time_range=time_range,
+    depth_range=depth_range,
+)
+```
+
+### Stage 4: Assemble temp + salt dataset
+
+```python
+ts_dataset = assemble_dataset(
+    variables={'temp': temp_data, 'salt': salt_data},
+)
+```
+
+### Stage 5: Compute density
+
+```python
+density_field = compute_density(
+    data=ts_dataset,
+)
+```
+
+### Stage 6: Identify mixed-layer depth
+
+```python
+mld_field = identify_mixed_layer_depth(
+    density=density_field,
+)
+```
+
+### Stage 7: Compute mixed-layer mean
+
+```python
+mld_mean_field = compute_mixed_layer_mean(
+    data=var_data,
+    mixed_layer_depth=mld_field,
+)
+```
+
+
+## Notes
+
+- Analysis masks are accepted as first-class artifacts; use `apply_mask` or mask-aware tools when a downstream tool does not consume masks directly.
+- Supported mask builders include: threshold, condition, combined.
+- Skill files describe retrieval, defaults, composition, and workflow intent; concrete type and shape checks live in the harness contracts.
+
+[OceanMind upstream source](https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_mixed_layer_mean_analysis/SKILL.md)

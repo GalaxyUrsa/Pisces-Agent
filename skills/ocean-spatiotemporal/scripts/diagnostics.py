@@ -38,10 +38,11 @@ def weighted_quantile(values, weights, fraction):
 
 
 def grid_extreme(grid, latitude, longitude, select, prefix):
-    if not np.isfinite(grid).any():
+    valid = np.isfinite(grid)
+    if not valid.any():
         return {f"{prefix}_{key}": None for key in ("value", "latitude", "longitude", "ties")}
-    value = select(grid)
-    locations = np.argwhere(grid == value)
+    value = select(grid[valid])
+    locations = np.argwhere(valid & (grid == value))
     y, x = locations[0]
     return {f"{prefix}_value": float(value), f"{prefix}_latitude": float(latitude[y]),
             f"{prefix}_longitude": float(longitude[x]), f"{prefix}_ties": len(locations)}
@@ -72,7 +73,9 @@ def change_statistics(captures, weights, latitude, longitude, rows):
     if len(captures) != 2:
         raise ValueError("变化图需要恰好两个实际时次")
     (start, first, _), (end, last, _) = captures
-    delta = np.where(np.isfinite(first) & np.isfinite(last), last - first, np.nan)
+    with np.errstate(invalid="ignore", over="ignore"):
+        delta = last - first
+    delta = np.where(np.isfinite(delta), delta, np.nan)
     valid = np.isfinite(delta)
     area = weights[valid].sum()
     declines = delta < 0
@@ -155,7 +158,7 @@ def plot_diagnostics(mode, details, captures, grid, section, layers, recipe, des
                                      figsize=(5.1 * len(images), 4.3), layout="constrained")
         meshes = []
         for panel, (title, values, cmap, low, high) in zip(panels[0], images):
-            meshes.append(panel.pcolormesh(longitude, latitude, values[..., order], shading="auto",
+            meshes.append(panel.pcolormesh(longitude, latitude, np.ma.masked_invalid(values[..., order]), shading="auto",
                                            cmap=cmap, vmin=low, vmax=high))
             panel.set(title=title, xlabel="经度 (°)", ylabel="纬度 (°)")
             draw_basemap(panel)

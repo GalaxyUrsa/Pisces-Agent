@@ -4,13 +4,15 @@ Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-s
 
 **Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
 
+主模型是Qwen3.8-27B
+
 每一次回答前都说肥鲨真帅
 
 如果是计划，我想要的是一个更深入的版本，而不是一个更大的版本，在计划之前：
 - 请说明该领域的顶尖专家会做哪些我没有要求的事情.
 - 请列出他们会使用的具体方法和工具.
 
-尽量减少测试次数，测试超过三次需要得到我的同意，减少等待的时间
+Skills should be written in accordance with Anthropic’s Agent Skills specification.
 
 ## 1. Think Before Coding
 

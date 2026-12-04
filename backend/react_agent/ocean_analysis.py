@@ -8,14 +8,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .capabilities import ToolError
 from .data_formats import netcdf_engine
 from .local_inputs import resolve_local_path
+from .skill_catalog import LOADABLE, ROOT
 from .sandbox import MAX_INPUT, run_python
 
 SKILL = Path(__file__).resolve().parents[2] / "skills" / "ocean-spatiotemporal"
 THRESHOLD_SKILL = SKILL.with_name("ocean-threshold-events")
-SKILL_TOPICS = {
-    "ocean-spatiotemporal": {None, "currents", "sound_speed", "change_section", "threshold_events"},
-    "ocean-threshold-events": {None, "event_definitions"},
-}
 DateText = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
 VariableName = Annotated[str, Field(min_length=1, max_length=80)]
 FORMAT_SOURCE = Path(__file__).with_name("data_formats.py")
@@ -61,12 +58,12 @@ for name, path in (*input_files.items(), *((input_data["refs"][ref], path) for r
 
 class LoadAnalysisSkill(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: Literal["ocean-spatiotemporal", "ocean-threshold-events"]
-    topic: Literal["currents", "sound_speed", "change_section", "threshold_events", "event_definitions"] | None = None
+    name: Literal[tuple(sorted({name for name, _ in LOADABLE}))]
+    topic: Literal[tuple(sorted({topic for _, topic in LOADABLE if topic}))] | None = None
 
     @model_validator(mode="after")
     def valid_topic(self):
-        if self.topic not in SKILL_TOPICS[self.name]:
+        if (self.name, self.topic) not in LOADABLE:
             raise ValueError("专题与海洋分析技能不匹配")
         return self
 
@@ -154,9 +151,12 @@ class Threshold(BaseModel):
         return self
 
 
+GridMode = Literal["inspect", "overview", "map", "time_series", "compare", "profile", "change", "section", "threshold"]
+
+
 class AnalyzeOceanGrid(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    mode: Literal["inspect", "overview", "map", "time_series", "compare", "profile", "change", "section", "threshold"]
+    mode: GridMode
     files: list[str] = Field(default_factory=list, max_length=10)
     input_ref_ids: list[str] = Field(default_factory=list, max_length=10)
     variable: VariableName | None = None
@@ -173,6 +173,9 @@ class AnalyzeOceanGrid(BaseModel):
     dates: list[DateText] = Field(default_factory=list, max_length=100)
     start: DateText | None = None
     end: DateText | None = None
+    daily_mean_confirmed: bool = Field(default=False, description="仅在用户确认变量为逐日均值时设置。")
+    min_valid_area_fraction: float | None = Field(default=None, ge=0, le=1,
+                                                  description="双区比较的最低有效面积比例，两区须分别达到。")
     depth: float | None = Field(default=None, allow_inf_nan=False)
     depth_coordinate_confirmed: bool = False
     profile_depths: list[float] = Field(default_factory=list, max_length=2, description="指定两个层位时使用。")
@@ -195,6 +198,8 @@ class AnalyzeOceanGrid(BaseModel):
             raise ValueError("按中间纬度分区需要一个区域和区域对比或剖面模式")
         if self.mode == "compare" and len(self.regions) != 2 and not self.split_latitude:
             raise ValueError("区域对比需要 A、B 两个区域")
+        if self.min_valid_area_fraction is not None and not (len(self.regions) == 2 or self.split_latitude):
+            raise ValueError("最低有效面积比例用于双区域对比")
         if self.mode not in {"compare", "profile"} and len(self.regions) > 1:
             raise ValueError("此分析模式最多指定一个区域")
         if self.mode in {"profile", "section"} and self.depth is not None:
@@ -214,12 +219,11 @@ class AnalyzeOceanGrid(BaseModel):
 
 
 def load_analysis_skill(name, topic=None):
-    if topic not in SKILL_TOPICS.get(name, ()):
+    row = LOADABLE.get((name, topic))
+    if row is None:
         raise ToolError("专题与海洋分析技能不匹配。", "INVALID_ARGUMENTS")
-    legacy = name == "ocean-spatiotemporal" and topic == "threshold_events"
-    skill = THRESHOLD_SKILL if name == "ocean-threshold-events" or legacy else SKILL
     try:
-        path = skill / ("SKILL.md" if topic is None or legacy else f"references/{topic}.md")
+        path = ROOT / row["path"]
         instructions = path.read_text(encoding="utf-8")
     except OSError as error:
         raise ToolError("海洋分析技能包无法读取。", "SKILL_UNAVAILABLE") from error
@@ -268,4 +272,5 @@ def analyze_ocean_grid(*, formats, references, local_files=None, uploads=None, f
     return run_python(code, options, uploads={name: uploads[name] for name in files if name in uploads},
                       local_files={name: local_files[name] for name in files if name in local_files},
                       references=references, file_limit=file_limit, byte_limit=byte_limit, code_limit=MAX_INPUT,
+                      ocean_rules=True,
                       **budget)

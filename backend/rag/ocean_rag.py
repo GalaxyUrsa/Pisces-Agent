@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+from unicodedata import normalize
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from backend.react_agent.capabilities import dashscope_api_key
@@ -66,7 +67,10 @@ def search_part(connection, question, product, inferred_product):
             if english in CF_NAMES:
                 names.add(english)
     quality = bool(re.search(r"偏差|质量|表现|局限|bias|validation|气候平均|偏得|偏咸|偏淡|能差|均方根差", question, re.I))
-    field_query = bool(re.search(r"单位|标注|定义|是什么|表示|含义|标准名|units|代表|叫什么|怎么写|哪一个|哪三", question, re.I))
+    symbol = variable_definition_symbol(question)
+    field_query = bool(symbol or re.search(
+        r"单位|标注|定义|是什么|表示|含义|标准名|代表|叫什么|怎么写|哪一个|哪三"
+        r"|\b(?:units?|meaning|definition|define|standard name|stand for)\b", question, re.I))
     rows, all_exact = [], True
     for scope in scopes:
         if product and product != PRODUCT and scope != "cf":
@@ -85,7 +89,7 @@ def search_part(connection, question, product, inferred_product):
                      AND (? IS NULL OR c.version = ?)
                      AND (? IS NULL OR c.product = ? OR c.kind = 'cf_entry')"""
         values = (scope, scope, version, version, product, product)
-        symbols = names if scope == "cf" else words | names
+        symbols = {symbol} if symbol else names if scope == "cf" else words | names
         direct = []
         if symbols:
             placeholders = ",".join("?" for _ in symbols)
@@ -193,7 +197,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 DESCRIPTIONS = {
-    "so": "盐度", "thetao": "位温", "uo": "向东海流速度", "vo": "向北海流速度",
+    "so": "海水盐度", "thetao": "位温", "uo": "向东海流速度", "vo": "向北海流速度",
     "zos": "海面高度", "sithick": "海冰厚度", "siconc": "海冰浓度", "deptho_lev": "海底所在的模式层编号",
     "usi": "向东海冰速度", "vsi": "向北海冰速度", "mask": "陆海掩膜（1 表示海，0 表示陆）",
 }
@@ -205,6 +209,7 @@ CF_DEFINITIONS = {
     "sea_water_absolute_salinity": "绝对盐度按海水热力学方程 TEOS-10 定义，表示海水中溶解物质的质量分数。",
     "sea_water_practical_salinity": "实用盐度是根据海水电导测定的盐度。",
     "sea_water_potential_temperature": "位温是海水水团绝热移至海平面气压时的温度。",
+    "sea_water_temperature": "海水原位温度。",
 }
 
 
@@ -242,9 +247,10 @@ def checked_claims(response, evidence):
             raise ValueError("模型结论中的数值缺少同条引文支持")
         required_units = set(UNIT.findall(value_text))
         required_units.update(UNIT_ALIASES[unit] for unit in CHINESE_UNIT.findall(value_text))
+        units_in_citation = re.sub(r"\bdegrees?\b|[º∘]", "°", citation)
         for unit in required_units:
             pattern = r"(?<![a-z_])" + re.escape(unit).replace("°c", r"°\s*c") + r"(?![a-z_])"
-            if not re.search(pattern, citation):
+            if not re.search(pattern, units_in_citation):
                 raise ValueError("模型结论中的单位缺少同条引文支持")
         checked.append({"text": conclusion.strip(), "evidence": label, "quote": quote.strip()})
     if response["status"] == "answered" and not checked:
@@ -264,7 +270,7 @@ def explain(question, product, evidence):
         "区分产品手册的变量表展示单位、示例属性与实际文件属性。"
         "GLORYS12V1 是产品 GLOBAL_MULTIYEAR_PHY_001_030 的别名。"
         "数据集 ID 与文件名不同，不能断言实际文件内容、当日观测或因果归因。"
-        "质量结论须保留比较基准、区域、层深和统计量类型。"
+        "质量结论须保留比较基准、区域、层深和统计量类型。原文有 except 等例外时，在结论及引文中保留例外。"
         "无法证实全部问题时用 insufficient，仍可返回有依据的结论。"
         '只输出 JSON，例如 {"status":"answered","claims":[{"text":"中文结论",'
         '"evidence":"E1","quote":"连续原文"}]}。不在 text 中写引用编号或页码。'
@@ -307,32 +313,78 @@ def exact_claim(label, row):
     return {"text": text, "evidence": label, "quote": quote}
 
 
+# Match the structure of a standalone lookup, with a separate slot for the identifier.
+# Anchors keep ordinary English uses of "so" and compound analysis requests out of this path.
+VARIABLE_DEFINITION = re.compile(
+    r"(?:请问|(?:请|麻烦)?解释(?:一下)?|请说明|介绍一下)?\s*"
+    r"(?:海洋数据中\s*[,，]?\s*|NetCDF 中\s*[,，]?\s*)?(?:变量\s*)?"
+    r"(?P<chinese>[a-z][a-z0-9_]*)\s*(?:的\s*)?"
+    r"(?:是(?:什么|啥)(?:意思|变量)?|(?:具体)?(?:表示|代表|指)(?:的是|的是指)?(?:什么|啥)|"
+    r"(?:含义|定义|单位|标准名)(?:是(?:什么|啥))?|怎么理解)"
+    r"|(?:请问\s*)?(?:什么是|如何理解|怎么理解)\s*(?:变量\s*)?(?P<chinese_prefix>[a-z][a-z0-9_]*)"
+    r"|(?:(?:please\s+|(?:can|could) you (?:please )?(?:tell me|explain)\s+))?"
+    r"(?:what (?:is|are) (?:the (?:meaning|definition|units?|standard name) of )?|"
+    r"what does |what (?=(?:the (?:variable|field) )?[a-z][a-z0-9_]* is\b)|define |explain |meaning of |units? of )"
+    r"(?:the (?:variable|field) )?(?P<english>[a-z][a-z0-9_]*)"
+    r"(?: (?:mean|stand for|represent|means|is))?"
+    r"(?: in (?:ocean data(?:sets)?|oceanography|netcdf|glorys12v1|global_[a-z0-9_]+))?",
+    re.I,
+)
+
+
+def variable_definition_symbol(question):
+    """Recognize standalone Chinese and English definition or unit questions."""
+    text = normalize("NFKC", question).strip().rstrip("?!.。！？").strip()
+    text = re.sub(r"[`‘’“”]", "", text)
+    text = re.sub(r"(?<!\w)['\x22]([a-z][a-z0-9_]*)['\x22](?!\w)", r"\1", text, flags=re.I)
+    text = " ".join(text.split())
+    match = VARIABLE_DEFINITION.fullmatch(text)
+    if not match:
+        return None
+    symbol = next(value.lower() for value in match.groups() if value)
+    return symbol if symbol in DESCRIPTIONS or symbol in CF_NAMES else None
+
+
+def variable_definition_answer(symbol, result):
+    """Use only a structured exact match, retaining the indexed source IDs."""
+    exact_ids = {ref for request in result.get("requests", []) if request["exact"]
+                 for ref in request["evidence_ids"]}
+    rows = [row for row in result.get("sources", []) if row.get("symbol") == symbol
+            and row.get("chunk_id") in exact_ids and row.get("kind") in {"variable", "cf_entry"}]
+    if not rows:
+        return None
+    answer = "\n".join(exact_claim(row["source_id"], row)["text"] for row in rows)
+    if any(row["kind"] == "variable" for row in rows):
+        answer += "\n\n具体 NetCDF 文件的单位和层位以 `units` 属性与坐标为准。"
+    return answer, [row["source_id"] for row in rows]
+
+
 def ask(database, question, product=None):
     product = resolve_product(question, product)
     result = search(database, question, product)
     evidence = {f"E{number}": row for number, row in enumerate(result["evidence"], 1)}
-    claims, pending, missing = [], [], []
+    claims, missing, requests = [], [], []
     for part in result["requests"]:
         labels = [label for label, row in evidence.items() if row["chunk_id"] in part["evidence_ids"]]
+        incomplete = False
         if not labels:
+            incomplete = True
             missing.append("请提供文件变量的实际属性，例如 ncdump -h 的相关片段。"
                            if FILE_REQUEST.search(part["question"]) else f"未找到能回答「{part['question']}」的资料。")
         elif part["exact"]:
             claims.extend(exact_claim(label, evidence[label]) for label in labels)
         else:
-            pending.append((part["question"], labels))
-    if pending:
-        allowed = {label: evidence[label] for _, labels in pending for label in labels}
-        generated, incomplete = explain("；".join(part for part, _ in pending), product, allowed)
-        claims.extend(generated)
-        if incomplete:
-            missing.append("其余问题缺少足够的原文证据。")
+            generated, incomplete = explain(part["question"], product, {label: evidence[label] for label in labels})
+            claims.extend(generated)
+            if incomplete:
+                missing.append(f"「{part['question']}」缺少足够的原文证据。")
+        requests.append({**part, "status": "insufficient" if incomplete else "answered"})
     unique = list({(claim["evidence"], claim["text"]): claim for claim in claims}.values())
     answer = "\n".join([f"{claim['text']} [{claim['evidence']}]" for claim in unique] + missing)
     ids = dict.fromkeys(claim["evidence"] for claim in unique)
     return {"model": MODEL, "status": "answered" if unique else "insufficient", "answer": answer,
             "partial": bool(unique and missing), "claims": unique,
-            "citations": [{"label": label, **evidence[label]} for label in ids], **result}
+            "citations": [{"label": label, **evidence[label]} for label in ids], **result, "requests": requests}
 
 
 def main():

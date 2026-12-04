@@ -1,4 +1,6 @@
 import json
+import hashlib
+import re
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -50,7 +52,8 @@ def describe(name, data):
         "file": name, "shape": dict(data.sizes),
         "variables": {k: v.attrs.get("units") for k, v in data.data_vars.items()},
         "variable_metadata": {name: {"dimensions": list(var.dims), **{
-            key: str(var.attrs[key]) for key in ("standard_name", "long_name", "reference_pressure") if key in var.attrs
+            key: str(var.attrs[key]) for key in ("standard_name", "long_name", "reference_pressure", "cell_methods")
+            if key in var.attrs
         }} for name, var in data.data_vars.items()},
         "axes": {k: [float(data[k].min()), float(data[k].max()), data[k].attrs.get("units")]
                  for k in ("latitude", "longitude", "depth") if k in data.coords},
@@ -148,6 +151,8 @@ def collect(datasets, options):
     captures, windows, available_times = [], {}, set()
     area_grid = area_method = capture_grid = section_line = None
     axes = layers = recipe_used = None
+    declared_daily = True
+    sample_hours, cell_methods = [], set()
     dimensions = ("depth", "latitude", "longitude") if profile else ("latitude", "longitude")
     map_mode = mode in {"map", "overview"} and "png" in options["formats"]
     map_limit = 2 if options["mode"] == "overview" else 4
@@ -212,8 +217,10 @@ def collect(datasets, options):
             lat, lon = lat[yi], lon[xi]
         if mode in {"change", "threshold"}:
             capture_grid = (lat, lon, np.where(selections[0], weights, 0))
+        file_windows = time_windows(data)
         if mode == "threshold":
-            windows.update(time_windows(data))
+            windows.update(file_windows)
+        time_mean = kind == "variable" and re.search(r"\btime\s*:\s*mean\b", str(array.attrs.get("cell_methods", "")))
         if mode == "section":
             setup = options["section"]
             fixed, along = (lat, lon) if setup["axis"] == "latitude" else (lon, lat)
@@ -239,6 +246,12 @@ def collect(datasets, options):
             if time in seen:
                 raise ValueError(f"输入文件的时间坐标重复：{time}")
             seen.add(time)
+            left, right = file_windows.get(time, (None, None))
+            cell_methods.add(str(array.attrs.get("cell_methods", "")) if kind == "variable" else "")
+            if left is not None and right is not None:
+                sample_hours.append((right - left).total_seconds() / 3600)
+            declared_daily = bool(declared_daily and time_mean and left is not None
+                                  and left == left.normalize() and right - left == pd.Timedelta(days=1))
             if mode == "change" and len(seen) > 2:
                 raise ValueError("变化图需要恰好两个实际时次")
             values, vectors = fields(arrays, index, levels, dimensions, recipe, scales, kind)
@@ -270,7 +283,12 @@ def collect(datasets, options):
                                     if speed and speed > 1e-12 * row[f"{name}_mean"] else None})
                 if compare:
                     a, b = row["A_mean"], row["B_mean"]
-                    row["A_minus_B"] = a - b if a is not None and b is not None else None
+                    floor = options.get("min_valid_area_fraction")
+                    excluded = [f"{name} 区{'缺少有效格点' if row[f'{name}_mean'] is None else '覆盖率低于门槛'}"
+                                for name in ("A", "B") if row[f"{name}_mean"] is None
+                                or (floor is not None and row[f"{name}_coverage"] < floor)]
+                    row["A_minus_B"] = a - b if not excluded else None
+                    row["comparison_gap"] = "、".join(excluded) or None
                 if mode == "map":
                     row.update(map_statistics(np.where(selections[0], grid, np.nan), weights, lat, lon))
                 rows.append(row)
@@ -293,10 +311,18 @@ def collect(datasets, options):
               "south": float(axes[0][0]), "north": float(axes[0][-1])}
     rows.sort(key=lambda row: row["time"])
     captures.sort(key=lambda record: record[0])
+    one_sample_per_day = len({stamp.date() for stamp in seen}) == len(seen)
+    confirmed = options.get("daily_mean_confirmed")
+    if confirmed and (not one_sample_per_day or kind != "variable"):
+        raise ValueError("逐日均值声明需要每天一个时次的直接读取变量")
     return rows, maps, recipe_used, layers, bounds, {
         "captures": captures, "grid": capture_grid, "section": section_line,
         "area_method": area_method, "windows": windows,
         "available_times": sorted(available_times),
+        "sample_window_hours": sorted(set(sample_hours)) if len(sample_hours) == len(seen) else None,
+        "cell_methods": sorted(cell_methods) if "" not in cell_methods else None,
+        "time_statistic": ("daily_mean_declared" if declared_daily and one_sample_per_day else
+                           "daily_mean_confirmed" if confirmed else "file_samples"),
         "missing_dates": sorted(missing | {day for day in (options["start"], options["end"]) if day and day not in available}),
     }
 
@@ -328,6 +354,8 @@ def collect_series(datasets, options):
         series[variable] = {
             **recipe, "actual_depth": levels[0], "depth_units": units, "depth_positive": positive,
             "area_method": details["area_method"],
+            "time_statistic": details["time_statistic"], "cell_methods": details["cell_methods"],
+            "sample_window_hours": details["sample_window_hours"],
             "last_minus_first": last - first if len(values) > 1 and first is not None and last is not None else None,
         }
         for row in values:
@@ -403,6 +431,11 @@ def run(options, current_files, references, destination):
     if not paths or any(Path(name).suffix.lower() not in {".nc", ".nc4"} for name in paths):
         raise ValueError("请指定本轮或历史中已授权的 NetCDF 文件")
     mode = options["mode"]
+    source_digests = {}
+    if mode != "inspect":
+        for name, path in paths.items():
+            with Path(path).open("rb") as source:
+                source_digests[name] = hashlib.file_digest(source, "sha256").hexdigest()
     if options.get("split_latitude"):
         region, = options["regions"]
         middle = (region["south"] + region["north"]) / 2
@@ -433,7 +466,8 @@ def run(options, current_files, references, destination):
                 if profile_layers is not None and layers_here != profile_layers:
                     raise ValueError("多变量剖面的层位、单位或垂向正方向不一致")
                 profile_layers = layers_here
-                series[name] = {**definition, "area_method": details["area_method"]}
+                series[name] = {**definition, "area_method": details["area_method"],
+                                "time_statistic": details["time_statistic"]}
                 rows.extend({**record, "variable": name, "units": definition["units"]} for record in records)
             rows.sort(key=lambda row: row["time"])
             levels, layer_units, positive = profile_layers
@@ -470,11 +504,16 @@ def run(options, current_files, references, destination):
             extrema[column] = {"min": min(observed, key=key) + 1, "max": max(observed, key=key) + 1}
             if column == "A_minus_B":
                 extrema[column]["max_abs"] = max(observed, key=lambda index: abs(key(index))) + 1
+    statistics = {item["time_statistic"] for item in series.values()} if series else {details["time_statistic"]}
     metadata = {"variable": kind, "units": recipe["units"], "actual_depth": layer,
               "mode": mode, "calculation": recipe, "depth_positive": positive,
               "depth_levels": levels if mode in {"profile", "section"} else [],
               "depth_units": layer_units, "time_start": stamps[0], "time_end": stamps[-1],
               "time_count": len(stamps), "regions": options["regions"], "grid_bounds": bounds, "files": list(paths),
+              "source_digests": source_digests,
+              "time_signature": hashlib.sha256("\n".join(stamps).encode()).hexdigest(),
+              "time_statistic": next(iter(statistics)) if len(statistics) == 1 else "file_samples",
+              "min_valid_area_fraction": options.get("min_valid_area_fraction"),
               "map_dates": [item[0].isoformat() for item in maps],
               "profile_dates": (stamps if len(stamps) <= 4 else [stamps[0], stamps[-1]])
               if mode == "profile" and "png" in options["formats"] else [],
@@ -486,7 +525,7 @@ def run(options, current_files, references, destination):
         if "png" in options["formats"]:
             metadata["comparison_panels"] = ["A", "B", metadata["difference_direction"]]
     if details:
-        metadata["area_method"] = details["area_method"]
+        metadata.update({key: details[key] for key in ("area_method", "cell_methods", "sample_window_hours")})
     if mode == "map":
         metadata["quantile_method"] = "逐时在选区有效格点按面积加权，取累计面积首次达到百分位的值"
     if options.get("split_latitude"):

@@ -36,6 +36,7 @@ CPU_SECONDS = 15
 MIME_TYPES = {"png": "image/png", "csv": "text/csv", "json": "application/json"}
 WORKER = Path(__file__).resolve()
 BASEMAP_HELPER = WORKER.with_name("basemap.py")
+OCEAN_RULES = WORKER.with_name("event_rules.py")
 SEATBELT = Path("/usr/bin/sandbox-exec")
 
 
@@ -204,6 +205,7 @@ def run_python(
     references: dict[str, tuple[str, LocalInput | bytes]] | None = None,
     file_limit: int = MAX_FILES, byte_limit: int = MAX_ARTIFACTS, timeout: float = TIMEOUT,
     code_limit: int = MAX_CODE, cpu_seconds: int = CPU_SECONDS,
+    ocean_rules: bool = False,
 ) -> dict:
     if sys.platform != "darwin" or not SEATBELT.is_file():
         raise ToolError("当前系统没有可用的 macOS 隔离执行环境。", "PYTHON_UNAVAILABLE")
@@ -229,7 +231,7 @@ def run_python(
     try:
         validate_uploads(uploads)
         payload = {"code": code, "input_data": input_data, "files": list(uploads), "local_files": local_paths,
-                   "cpu_seconds": cpu_seconds}
+                   "cpu_seconds": cpu_seconds, "ocean_rules": ocean_rules}
         inline = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
     except (ValueError, TypeError, UnicodeError, RecursionError):
         raise ToolError("Python 输入须为有效 JSON 和受支持的上传文件。", "INVALID_ARGUMENTS") from None
@@ -257,6 +259,8 @@ def run_python(
         readable = (*map(Path, local_paths.values()), *map(Path, ref_paths.values()), BASEMAP_HELPER)
         if land:
             readable += (land,)
+        if ocean_rules:
+            readable += (OCEAN_RULES,)
         encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
         status, logs = execute(root, encoded, byte_limit, timeout, readable)
         if status:
@@ -294,6 +298,11 @@ def worker() -> None:
         "map_longitudes": basemap["map_longitudes"],
         "plot_map_track": basemap["plot_map_track"],
     }
+    if request.get("ocean_rules"):
+        shared = runpy.run_path(str(OCEAN_RULES))
+        namespace.update({name: shared[name] for name in (
+            "THRESHOLD_OPERATORS", "sampling_interval", "mark_events", "time_windows",
+        )})
     exec(compile(request["code"], "<task>", "exec"), namespace)
 
 

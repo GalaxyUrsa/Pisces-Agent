@@ -16,6 +16,7 @@ description: 分析海洋 NetCDF 的空间分布、时空变化、区域差异�
    - 空间分布用 `map`，核对区域面积加权均值、分位数、极值坐标和并列数。时序用 `time_series`，双区差异用 `compare`，地图加时间曲线用 `overview`。差值使用后时次减前时次，双区用 A−B；讨论差距扩大或缩小时看 |A−B| 的变化。
    - 两期空间图用 `change`（A 早、B 晚、差值 B−A），双区时序用 `compare`，双区剖面用 `profile`（差值 A−B），内置均默认三栏。两层地图或两条不同断面直接用 `run_python`，先加载 `topic="change_section"` 查看[变化、剖面和断面规程](references/change_section.md)。三栏合计 `png: 1`，附 `csv: 1`。时间选择用 `dates` 或 `start/end`。
    - 涉及面积、频次与连续超限时，加载 `name="ocean-threshold-events"` 查看[独立事件规程](../ocean-threshold-events/SKILL.md)。
+   - 计算跨断面体积输运时加载 `topic="transect_transport"`，计算气候态或距平时加载 `topic="climatology_anomaly"`。两者都先检查输入，再通过 `run_python` 按对应规程计算。
 4. 温度、盐度、文件已有的声速及海流单分量用 `variable` 直接读取。以文件声明优先，可用 `thetao`、`so` 识别分析候选，单位或温盐物理类型未声明时如实说明。合成流速或求流向前，调用 `load_analysis_skill(name="ocean-spatiotemporal", topic="currents")` 阅读[海流规程](references/currents.md)。推算声速前，按同样方式加载 `topic="sound_speed"` 阅读[声速规程](references/sound_speed.md)。对照声速与温盐时按实际时间、层位与共同有效格点核对；空间对应可作为待验证解释。
 5. 汇报实际分析的变量、日期、坐标、统计口径、单位状态、有效覆盖率及限制，引用本次成功的运行和实际交付的文件。用经纬度框近似区域时，标明使用了矩形近似。覆盖率分母为所选全部格点面积，含陆地和缺测。只有两个时次时，只报告观测值及第二时次减第一时次的差值。按需用 RAG 说明变量定义或产品背景，文件属性以实际数据和用户确认记录为准。
 

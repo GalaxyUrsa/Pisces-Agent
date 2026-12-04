@@ -13,7 +13,8 @@ MAX_BINARY_UPLOAD = 256 * MIB
 MAX_UPLOAD = 600 * MIB
 TEXT_SUFFIXES = {".csv", ".json"}
 NUMPY_SUFFIXES = {".npy", ".npz"}
-UPLOAD_SUFFIXES = TEXT_SUFFIXES | NUMPY_SUFFIXES | {".nc"}
+NETCDF_SUFFIXES = {".nc", ".nc4"}
+UPLOAD_SUFFIXES = TEXT_SUFFIXES | NUMPY_SUFFIXES | NETCDF_SUFFIXES
 
 
 class UploadTooLarge(ValueError):
@@ -26,7 +27,7 @@ def upload_suffix(name):
         raise ValueError("上传文件名须为普通文件名。")
     suffix = Path(name).suffix.lower()
     if suffix not in UPLOAD_SUFFIXES:
-        raise ValueError("支持上传 CSV、JSON、NC、NPY 和 NPZ 文件。")
+        raise ValueError("支持上传 CSV、JSON、NC、NC4、NPY 和 NPZ 文件。")
     return suffix
 
 

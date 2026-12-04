@@ -1,0 +1,1298 @@
+{
+  "categories": [
+    "时空与垂向",
+    "气候态与变化",
+    "事件检测",
+    "动力与输运",
+    "统计诊断",
+    "证据综合与报告"
+  ],
+  "upstream_commit": "21517d0f8ab1e93b621308c17a847dd6885f9f70",
+  "skills": [
+    {
+      "id": "ocean-spatiotemporal",
+      "category": "时空与垂向",
+      "name": "时空分布与区域差异",
+      "question": "两区均值相差多少，变量随时空如何变化",
+      "data": "带坐标的 NetCDF 网格",
+      "output": "时序、地图和原表",
+      "keywords": [
+        "海域对比",
+        "区域均值",
+        "时间序列",
+        "空间分布",
+        "timeseries"
+      ],
+      "source": "Pisces",
+      "status": "已验证",
+      "path": "ocean-spatiotemporal/SKILL.md",
+      "entry": {
+        "tool": "load_analysis_skill",
+        "name": "ocean-spatiotemporal"
+      },
+      "verification": {
+        "test": "backend.tests.test_ocean_analysis.OceanAnalysisTests.test_weighted_difference_and_missing_cells_in_sandbox",
+        "scope": "双区均值按纬带面积加权，缺测格不计入有效面积，核对 A−B。"
+      },
+      "required_tools": [
+        "load_analysis_skill",
+        "analyze_ocean_grid"
+      ]
+    },
+    {
+      "id": "currents",
+      "category": "动力与输运",
+      "name": "海流分量与合成流速",
+      "question": "流速和流向如何从分量计算",
+      "data": "同网格东西与南北速度",
+      "output": "速度、流向与覆盖率",
+      "keywords": [
+        "海流",
+        "流速",
+        "current speed"
+      ],
+      "source": "Pisces",
+      "status": "已验证",
+      "path": "ocean-spatiotemporal/references/currents.md",
+      "entry": {
+        "tool": "load_analysis_skill",
+        "name": "ocean-spatiotemporal",
+        "topic": "currents"
+      },
+      "verification": {
+        "test": "backend.tests.test_ocean_analysis.OceanAnalysisTests.test_flow_cancellation_official_sound_speed_and_map_dates",
+        "scope": "反向流抵消时矢量均值为零，向东流向为 90°。"
+      },
+      "required_tools": [
+        "load_analysis_skill",
+        "analyze_ocean_grid"
+      ]
+    },
+    {
+      "id": "sound_speed",
+      "category": "动力与输运",
+      "name": "温盐推算声速",
+      "question": "温盐条件对应的海水声速是多少",
+      "data": "物理类型与单位明确的温盐、压力和位置",
+      "output": "TEOS-10 声速",
+      "keywords": [
+        "声速",
+        "声学",
+        "sound speed"
+      ],
+      "source": "Pisces",
+      "status": "已验证",
+      "path": "ocean-spatiotemporal/references/sound_speed.md",
+      "entry": {
+        "tool": "load_analysis_skill",
+        "name": "ocean-spatiotemporal",
+        "topic": "sound_speed"
+      },
+      "verification": {
+        "test": "backend.tests.test_ocean_analysis.OceanAnalysisTests.test_flow_cancellation_official_sound_speed_and_map_dates",
+        "scope": "标准温盐压力输入的两个声速参考值与 1542.42641243、1530.80153544 m/s 一致。"
+      },
+      "required_tools": [
+        "load_analysis_skill",
+        "analyze_ocean_grid"
+      ]
+    },
+    {
+      "id": "change_section",
+      "category": "时空与垂向",
+      "name": "两期变化、剖面与断面",
+      "question": "两期或两层之间有哪些差异",
+      "data": "可对齐的时次、层位与网格",
+      "output": "两组原图、差值及数值表",
+      "keywords": [
+        "两期差分",
+        "层间对比",
+        "垂向剖面",
+        "section"
+      ],
+      "source": "Pisces",
+      "status": "已接入",
+      "path": "ocean-spatiotemporal/references/change_section.md",
+      "entry": {
+        "tool": "load_analysis_skill",
+        "name": "ocean-spatiotemporal",
+        "topic": "change_section"
+      },
+      "required_tools": [
+        "load_analysis_skill",
+        "analyze_ocean_grid",
+        "run_python"
+      ]
+    },
+    {
+      "id": "transect_transport",
+      "category": "动力与输运",
+      "name": "跨断面体积输运",
+      "question": "有多少海水穿过指定断面",
+      "data": "速度分量、顶点、层厚和湿格",
+      "output": "带符号的输运时序与断面图",
+      "keywords": [
+        "体积输运",
+        "断面输运",
+        "volume transport"
+      ],
+      "source": "Pisces",
+      "status": "已接入",
+      "path": "ocean-spatiotemporal/references/transect_transport.md",
+      "entry": {
+        "tool": "load_analysis_skill",
+        "name": "ocean-spatiotemporal",
+        "topic": "transect_transport"
+      },
+      "adaptations": [
+        {
+          "id": "ocean_transport_analysis",
+          "scope": "跨断面体积输运及正方向核对"
+        }
+      ],
+      "required_tools": [
+        "load_analysis_skill",
+        "analyze_ocean_grid",
+        "run_python"
+      ]
+    },
+    {
+      "id": "climatology_anomaly",
+      "category": "气候态与变化",
+      "name": "气候态与距平",
+      "question": "某月比同期多年基准高多少",
+      "data": "目标与基准期的同变量序列",
+      "output": "气候态、目标值和距平",
+      "keywords": [
+        "距平",
+        "气候态",
+        "温度异常",
+        "climatology",
+        "anomaly"
+      ],
+      "source": "Pisces",
+      "status": "已接入",
+      "path": "ocean-spatiotemporal/references/climatology_anomaly.md",
+      "entry": {
+        "tool": "load_analysis_skill",
+        "name": "ocean-spatiotemporal",
+        "topic": "climatology_anomaly"
+      },
+      "adaptations": [
+        {
+          "id": "ocean_climatology_analysis",
+          "scope": "分月同期参考均值"
+        },
+        {
+          "id": "ocean_anomaly_analysis",
+          "scope": "同口径目标相对同期基准的距平"
+        }
+      ],
+      "required_tools": [
+        "load_analysis_skill",
+        "analyze_ocean_grid",
+        "run_python"
+      ]
+    },
+    {
+      "id": "ocean-threshold-events",
+      "category": "事件检测",
+      "name": "连续超阈值事件",
+      "question": "是否连续超限，受影响面积多少",
+      "data": "带单位的网格时序、阈值与持续期",
+      "output": "判定、面积、频次图及原表",
+      "keywords": [
+        "超阈值",
+        "连续超限",
+        "threshold"
+      ],
+      "source": "Pisces",
+      "status": "已验证",
+      "path": "ocean-threshold-events/SKILL.md",
+      "entry": {
+        "tool": "load_analysis_skill",
+        "name": "ocean-threshold-events"
+      },
+      "verification": {
+        "test": "backend.tests.test_ocean_skill.OceanSkillTests.test_threshold_skill_delivers_derived_events_and_report_evidence",
+        "scope": "用合成流速和声速验证范围与区域均值事件，并复核报告引用。"
+      },
+      "legacy_entries": [
+        {
+          "name": "ocean-spatiotemporal",
+          "topic": "threshold_events"
+        }
+      ],
+      "required_tools": [
+        "load_analysis_skill",
+        "analyze_ocean_grid"
+      ]
+    },
+    {
+      "id": "event_definitions",
+      "category": "事件检测",
+      "name": "正式事件判据核对",
+      "question": "现有证据是否满足具名事件的定义",
+      "data": "事件定义、基准期与观测条件",
+      "output": "所需判据与缺口",
+      "keywords": [
+        "事件定义",
+        "低氧判据",
+        "event criteria"
+      ],
+      "source": "Pisces",
+      "status": "已接入",
+      "path": "ocean-threshold-events/references/event_definitions.md",
+      "entry": {
+        "tool": "load_analysis_skill",
+        "name": "ocean-threshold-events",
+        "topic": "event_definitions"
+      },
+      "required_tools": [
+        "load_analysis_skill"
+      ]
+    },
+    {
+      "id": "ocean-analysis-report",
+      "category": "证据综合与报告",
+      "name": "海洋分析结论报告",
+      "question": "如何将已有证据整理为报告",
+      "data": "已交付图表、运行与事实记录",
+      "output": "短摘要或完整分析 HTML",
+      "keywords": [
+        "结论报告",
+        "短摘要",
+        "完整分析",
+        "report"
+      ],
+      "source": "Pisces",
+      "status": "已验证",
+      "path": "ocean-analysis-report/SKILL.md",
+      "entry": {
+        "service": "report",
+        "endpoint": "POST /v1/conversations/{conversation_id}/reports"
+      },
+      "verification": {
+        "test": "backend.tests.test_reports.ReportTests.test_snapshot_clarification_version_and_download",
+        "scope": "核对短摘要与完整报告的原表定位、证据跳转及下载。"
+      }
+    },
+    {
+      "id": "ocean_anomaly_analysis",
+      "category": "气候态与变化",
+      "name": "距平分析",
+      "question": "目标期偏离同期均值多少",
+      "data": "目标场与基准期序列",
+      "output": "带符号距平场",
+      "keywords": [
+        "anomaly analysis",
+        "距平"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "cd4f1e6cdad8b117386ef30f2212fe7acd64356a93bd72b251f1696d21a2cf80",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_anomaly_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-anomaly-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_bloom_detection",
+      "category": "事件检测",
+      "name": "藻华检测",
+      "question": "叶绿素高值持续了多久",
+      "data": "叶绿素序列与持续判据",
+      "output": "藻华时段与分布",
+      "keywords": [
+        "bloom detection"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "c44290b5b46de782d79a3dd6f1e7f8ba3443aeeec10df97c92971ee3dd4d404d",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_bloom_detection/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-bloom-detection/SKILL.md"
+    },
+    {
+      "id": "ocean_budget_analysis",
+      "category": "动力与输运",
+      "name": "示踪物收支",
+      "question": "哪些过程改变示踪物含量",
+      "data": "示踪物、流速与网格尺度",
+      "output": "各过程收支项",
+      "keywords": [
+        "budget analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "a6665c9a2cd87e60a146630a265f131a04b39ace545ac0d9c69728ea578c50e5",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_budget_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-budget-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_climatology_analysis",
+      "category": "气候态与变化",
+      "name": "气候态分析",
+      "question": "平均季节循环是什么样",
+      "data": "跨年份的同变量采样",
+      "output": "分月或分季基准场",
+      "keywords": [
+        "climatology analysis",
+        "气候态"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "4328831136471eeb3ce4dfbb88fbba081c6f5933990e1cd19c6ab123954cc4da",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_climatology_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-climatology-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_composite_analysis",
+      "category": "统计诊断",
+      "name": "合成分析",
+      "question": "指数正负位相的场如何不同",
+      "data": "指数与同期目标场",
+      "output": "正负位相合成场及差值",
+      "keywords": [
+        "composite analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "70c651a5b16e5343f607ff578a71f4a69d0ee799d7416d55cd1dc976364e59a8",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_composite_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-composite-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_dataset_info",
+      "category": "时空与垂向",
+      "name": "数据集概况",
+      "question": "有哪些变量、层位和时次",
+      "data": "数据配置与文件元信息",
+      "output": "覆盖范围与变量清单",
+      "keywords": [
+        "dataset info"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "8183b226ab2e7ccc46e636c5561d3286a8512f266c26b19f04678d39c69fe411",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_dataset_info/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-dataset-info/SKILL.md"
+    },
+    {
+      "id": "ocean_derived_eof_analysis",
+      "category": "统计诊断",
+      "name": "派生量 EOF",
+      "question": "诊断量主要空间模态是什么",
+      "data": "派生场时间序列",
+      "output": "模态、主成分和方差贡献",
+      "keywords": [
+        "derived eof analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "6ac77c370f4dc990ef75b014ee4bd6358fa4d078db3a5d07069963829a9b10d3",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_derived_eof_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-derived-eof-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_derived_field_analysis",
+      "category": "动力与输运",
+      "name": "派生场计算",
+      "question": "从基础要素能得到哪些诊断量",
+      "data": "原始变量与计算定义",
+      "output": "诊断量场",
+      "keywords": [
+        "derived field analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "d9c8cf10f41be8d43f0af6ed71aba1498fbbbc449bf13cd37baeb11eba853b56",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_derived_field_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-derived-field-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_derived_histogram_analysis",
+      "category": "统计诊断",
+      "name": "派生量直方图",
+      "question": "诊断量的取值如何分布",
+      "data": "派生量样本与分箱",
+      "output": "频数分布",
+      "keywords": [
+        "derived histogram analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "33b8e0b8bab48a28f96d08a1fe1a8e1213f90b1dacca0912ef99ee29f3e3f3d1",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_derived_histogram_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-derived-histogram-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_derived_hovmoller_analysis",
+      "category": "时空与垂向",
+      "name": "派生量霍夫默勒图",
+      "question": "流速等诊断量如何传播",
+      "data": "派生场及时间和空间坐标",
+      "output": "时深或时空图",
+      "keywords": [
+        "derived hovmoller analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "aa7371aa812dbe9468dcfb059ebb0e576975a89c7803ad4de7847277c4e9f74f",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_derived_hovmoller_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-derived-hovmoller-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_derived_profile_analysis",
+      "category": "时空与垂向",
+      "name": "派生量剖面",
+      "question": "诊断量如何随深度变化",
+      "data": "多层原始变量与诊断定义",
+      "output": "诊断量垂向曲线",
+      "keywords": [
+        "derived profile analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "1f0689cc55d8be99aa35534307ce634d112ccb32d912269c00669acccfe925a7",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_derived_profile_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-derived-profile-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_derived_spatial_field_analysis",
+      "category": "时空与垂向",
+      "name": "派生量空间分布",
+      "question": "选定层位上诊断量如何分布",
+      "data": "诊断所需变量与层位",
+      "output": "二维诊断场",
+      "keywords": [
+        "derived spatial field analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "bee7d745506aadfd14dfce6edccb7c3349462339bcb08b10da8b873aaa62ac84",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_derived_spatial_field_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-derived-spatial-field-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_derived_timeseries_analysis",
+      "category": "时空与垂向",
+      "name": "派生量时序",
+      "question": "派生量随时间如何变化",
+      "data": "原始要素序列及派生公式",
+      "output": "诊断量时间序列",
+      "keywords": [
+        "derived timeseries analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "dd8d289c4ad9cd0e114ddab96bf15cc06946019fea42e170b7ad6c70c72050e6",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_derived_timeseries_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-derived-timeseries-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_dynamics_diagnostics",
+      "category": "动力与输运",
+      "name": "海洋动力诊断",
+      "question": "流场中有哪些剪切或辐散结构",
+      "data": "速度分量与网格尺度",
+      "output": "涡度、应变等动力场",
+      "keywords": [
+        "dynamics diagnostics"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "ee0d6f907b6b96f6b951626d95d30ae1ef4617ab16d38b02ee6a32559eebdf7a",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_dynamics_diagnostics/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-dynamics-diagnostics/SKILL.md"
+    },
+    {
+      "id": "ocean_eddy_detection",
+      "category": "事件检测",
+      "name": "涡旋检测",
+      "question": "某时次哪里存在涡旋",
+      "data": "水平速度场及坐标",
+      "output": "涡旋位置与属性",
+      "keywords": [
+        "eddy detection"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "7852e947e9399a6f0dbf7eb299a9ab68394ec7b18633fe2415a1214aa4c9b6ee",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_eddy_detection/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-eddy-detection/SKILL.md"
+    },
+    {
+      "id": "ocean_eddy_tracking",
+      "category": "事件检测",
+      "name": "涡旋追踪",
+      "question": "同一个涡旋如何随时间移动",
+      "data": "连续时次的 u/v 流速场与检测参数",
+      "output": "最近邻关联的涡旋轨迹与轨迹统计",
+      "keywords": [
+        "eddy tracking",
+        "涡旋追踪",
+        "涡旋跟踪",
+        "eddy tracking"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "c66d0184364866c1f4d35f19deddda889aa9624ea1f4e27b1d16fc81b4b83a1f",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_eddy_tracking/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-eddy-tracking/SKILL.md"
+    },
+    {
+      "id": "ocean_environment_health_assessment",
+      "category": "证据综合与报告",
+      "name": "环境健康评估",
+      "question": "哪些诊断支持环境状况判断",
+      "data": "环境指标与诊断证据",
+      "output": "证据强度及局限",
+      "keywords": [
+        "environment health assessment"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "f042af640902d554dc2c36615475c8ae1663d9e191058a561182236b52fd41a0",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_environment_health_assessment/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-environment-health-assessment/SKILL.md"
+    },
+    {
+      "id": "ocean_eof_analysis",
+      "category": "统计诊断",
+      "name": "经验正交函数分析",
+      "question": "哪些空间模态解释主要变率",
+      "data": "规则采样的时空场",
+      "output": "EOF、主成分及方差贡献",
+      "keywords": [
+        "eof analysis",
+        "EOF"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "4fa898ca57b679d7dcd28d3065e1eb8bdeb2014398f1ab6408bd0ec269db9ce9",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_eof_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-eof-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_eutrophication_detection",
+      "category": "事件检测",
+      "name": "富营养化迹象检测",
+      "question": "异常叶绿素是否持续升高",
+      "data": "叶绿素距平、可选溶解氧",
+      "output": "持续异常事件",
+      "keywords": [
+        "eutrophication detection"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "d2301418c9b8326b6e836f3e7487a80020601764737f25fedac3a538c54dc1f4",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_eutrophication_detection/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-eutrophication-detection/SKILL.md"
+    },
+    {
+      "id": "ocean_event_comparison",
+      "category": "事件检测",
+      "name": "两期事件比较",
+      "question": "两期事件发生情况如何不同",
+      "data": "相同判据下的两期事件",
+      "output": "两期对比及差值",
+      "keywords": [
+        "event comparison"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "a21fc79d04531559998a305917278d3f8c6885cee0a71428d4255a38380d82e0",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_event_comparison/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-event-comparison/SKILL.md"
+    },
+    {
+      "id": "ocean_event_count_timeseries",
+      "category": "事件检测",
+      "name": "事件计数时序",
+      "question": "各时段发生多少事件",
+      "data": "带时间的事件记录",
+      "output": "事件计数序列",
+      "keywords": [
+        "event count timeseries"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "6743a5a84f4ac04d922efe3881dda49ca994e777949ea29ef1a12008cfd79adb",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_event_count_timeseries/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-event-count-timeseries/SKILL.md"
+    },
+    {
+      "id": "ocean_event_frequency_map",
+      "category": "事件检测",
+      "name": "事件频率分布",
+      "question": "哪些区域反复发生事件",
+      "data": "逐时事件掩膜与有效观测",
+      "output": "频率图与热点",
+      "keywords": [
+        "event frequency map"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "53b5f9b12e2011c58d2c3cc753beee8bf2626d110c3fe54685d6e1bc6f6e612a",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_event_frequency_map/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-event-frequency-map/SKILL.md"
+    },
+    {
+      "id": "ocean_event_mechanism_linkage",
+      "category": "证据综合与报告",
+      "name": "事件与前兆关联",
+      "question": "事件是否伴随前兆或背景变化",
+      "data": "事件记录与候选驱动场",
+      "output": "前兆、滞后和背景差异",
+      "keywords": [
+        "event mechanism linkage"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "aa8751c5c3f8fa13d41ddac06760ef433d69e27a7ea21b4ae69424a786697265",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_event_mechanism_linkage/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-event-mechanism-linkage/SKILL.md"
+    },
+    {
+      "id": "ocean_event_statistics",
+      "category": "事件检测",
+      "name": "事件统计",
+      "question": "事件持续期和规模如何分布",
+      "data": "有边界的事件记录",
+      "output": "事件统计摘要",
+      "keywords": [
+        "event statistics"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "3df8f71915638022fed5154f6002f96bdae4bacb234dad0e367d68af554cd182",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_event_statistics/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-event-statistics/SKILL.md"
+    },
+    {
+      "id": "ocean_evidence_synthesis",
+      "category": "证据综合与报告",
+      "name": "诊断证据综合",
+      "question": "多项诊断支持哪些解释",
+      "data": "代理诊断与对照实验",
+      "output": "分级证据陈述",
+      "keywords": [
+        "evidence synthesis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "a38eafa1cc5c3e23ba3dbd5df8ca1829e002896dacf45918d0a627269744b848",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_evidence_synthesis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-evidence-synthesis/SKILL.md"
+    },
+    {
+      "id": "ocean_field_visualization",
+      "category": "时空与垂向",
+      "name": "原始场可视化",
+      "question": "如何查看选定变量",
+      "data": "含地理坐标的变量",
+      "output": "可视化场",
+      "keywords": [
+        "field visualization"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "dc99b44e43c493adab3dc9c9dc20426c7afa7ab229bb76b64dc0245953f3264a",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_field_visualization/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-field-visualization/SKILL.md"
+    },
+    {
+      "id": "ocean_front_detection",
+      "category": "事件检测",
+      "name": "海洋锋面检测",
+      "question": "温盐梯度锋位于何处",
+      "data": "温度或盐度及地理坐标",
+      "output": "锋面位置图",
+      "keywords": [
+        "front detection"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "eedbbe82a08defface4c608e21976595ee454a81406a07267d08e09fad5b62cf",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_front_detection/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-front-detection/SKILL.md"
+    },
+    {
+      "id": "ocean_heatwave_detection",
+      "category": "事件检测",
+      "name": "海洋热浪识别",
+      "question": "按所选参考期和持续条件，哪些时段出现海洋热浪",
+      "data": "温度时序、百分位阈值、持续期与基准口径",
+      "output": "热浪日数与累积负荷",
+      "keywords": [
+        "heatwave detection",
+        "海洋热浪",
+        "marine heatwave"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "847b6cd9ca3d20c0d6bd9f40d3c472052f9fe6e21f49bacba570f62614c6184e",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_heatwave_detection/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-heatwave-detection/SKILL.md"
+    },
+    {
+      "id": "ocean_histogram_analysis",
+      "category": "统计诊断",
+      "name": "变量直方图",
+      "question": "一个或两个变量的频数如何分布",
+      "data": "变量样本与分箱",
+      "output": "一维或联合直方图",
+      "keywords": [
+        "histogram analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "c128b2e90e6205a0a773020854eda11158b059a2b9f635b3e5dbdd07e769996d",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_histogram_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-histogram-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_horizontal_advection_attribution",
+      "category": "动力与输运",
+      "name": "水平平流贡献",
+      "question": "平流可解释多少示踪物变化",
+      "data": "速度、示踪物及水平梯度",
+      "output": "水平平流倾向项",
+      "keywords": [
+        "horizontal advection attribution"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "d8bedb6925dd6045784e1e3427be2e1c3e91c019d63f3580c1acce251a6e7067",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_horizontal_advection_attribution/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-horizontal-advection-attribution/SKILL.md"
+    },
+    {
+      "id": "ocean_hovmoller_analysis",
+      "category": "时空与垂向",
+      "name": "霍夫默勒图",
+      "question": "信号如何沿选定轴随时间传播",
+      "data": "含时间与剖面坐标的场",
+      "output": "时空剖面图",
+      "keywords": [
+        "hovmoller analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "53ef795240cb0b03086894e93b905ce8dc75bc7034ba759681370523653d6b74",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_hovmoller_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-hovmoller-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_hypoxia_detection",
+      "category": "事件检测",
+      "name": "低氧事件检测",
+      "question": "何时何处出现低氧",
+      "data": "氧浓度、单位和低氧判据",
+      "output": "低氧事件与分布",
+      "keywords": [
+        "hypoxia detection"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "835d50884f87ee75c1408a8cd4d0369e440d6efeec4f9aece346e7f121a3cb9e",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_hypoxia_detection/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-hypoxia-detection/SKILL.md"
+    },
+    {
+      "id": "ocean_inventory_analysis",
+      "category": "动力与输运",
+      "name": "区域总储量",
+      "question": "区域内共有多少示踪物",
+      "data": "浓度与网格体积",
+      "output": "总储量",
+      "keywords": [
+        "inventory analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "788a932d0374462479c56133bdab7904b18b105901c955e2a9db91db5b5b9204",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_inventory_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-inventory-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_jet_detection",
+      "category": "事件检测",
+      "name": "急流检测",
+      "question": "高速流核分布在哪里",
+      "data": "东西和南北速度",
+      "output": "流核位置",
+      "keywords": [
+        "jet detection"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "3293be5222fd026f1b4a7957d311b4896379208f7145357e016076f153bb5cc6",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_jet_detection/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-jet-detection/SKILL.md"
+    },
+    {
+      "id": "ocean_lag_correlation",
+      "category": "统计诊断",
+      "name": "滞后相关",
+      "question": "两个变量在哪个滞后下关联最强",
+      "data": "时间对齐的两条序列",
+      "output": "相关系数随滞后的变化",
+      "keywords": [
+        "lag correlation"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "72bd4ac158204cd99466e76880d8790621badf6b5131227258636d69d3779761",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_lag_correlation/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-lag-correlation/SKILL.md"
+    },
+    {
+      "id": "ocean_layer_mean_analysis",
+      "category": "时空与垂向",
+      "name": "分层平均",
+      "question": "两个层界之间的平均值是多少",
+      "data": "垂向变量与固定或动态层界",
+      "output": "层平均场",
+      "keywords": [
+        "layer mean analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "3ddc7149bebe31b6dc833ec2626c7bdcc87b97bd8520f9bad401d4f01ca9d6a4",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_layer_mean_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-layer-mean-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_masking_workflow",
+      "category": "时空与垂向",
+      "name": "海域掩膜",
+      "question": "如何限定多边形或等深线内的分析域",
+      "data": "网格、区域顶点或水深",
+      "output": "有效区域掩膜",
+      "keywords": [
+        "masking workflow"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "d9b04105c87a50ed8aff9583503a94dd53f58cb8cd27e3541b83b306d682f82f",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_masking_workflow/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-masking-workflow/SKILL.md"
+    },
+    {
+      "id": "ocean_meander_detection",
+      "category": "事件检测",
+      "name": "流轴弯曲检测",
+      "question": "哪些位置存在高曲率流路",
+      "data": "水平速度分量",
+      "output": "弯曲流段",
+      "keywords": [
+        "meander detection"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "6311ca7600aaa7b01962699961b98b9797c6a3f7bba14aede58afe81c3ac7048",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_meander_detection/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-meander-detection/SKILL.md"
+    },
+    {
+      "id": "ocean_mechanism_ranking",
+      "category": "证据综合与报告",
+      "name": "候选机制排序",
+      "question": "哪种机制与诊断证据更一致",
+      "data": "多个候选机制的代理诊断",
+      "output": "有依据的机制排序",
+      "keywords": [
+        "mechanism ranking"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "b7e938bfd04c52b555fb749013918c2cb7f59ccd9108e5e97ffe259235c4a2ba",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_mechanism_ranking/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-mechanism-ranking/SKILL.md"
+    },
+    {
+      "id": "ocean_mesoscale_organization_analysis",
+      "category": "动力与输运",
+      "name": "中尺度结构关联",
+      "question": "示踪物结构是否与锋或涡旋对应",
+      "data": "示踪物、流场及锋涡诊断",
+      "output": "结构关联分析",
+      "keywords": [
+        "mesoscale organization analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "ac3832c763c82d6a78f9877633d01f42c8683c158fa3baf1e514d2d258181168",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_mesoscale_organization_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-mesoscale-organization-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_mixed_layer_mean_analysis",
+      "category": "时空与垂向",
+      "name": "混合层平均",
+      "question": "混合层内的平均值是多少",
+      "data": "垂向场与动态混合层深度",
+      "output": "混合层平均场",
+      "keywords": [
+        "mixed layer mean analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "97a6da87469638ec19cd62b14234d6889340d430695087a1130af648b985cdf0",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_mixed_layer_mean_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-mixed-layer-mean-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_oxygen_chla_coupling",
+      "category": "统计诊断",
+      "name": "氧与叶绿素耦合",
+      "question": "氧与叶绿素变化是否同步",
+      "data": "同期氧浓度和叶绿素",
+      "output": "同步及滞后关系",
+      "keywords": [
+        "oxygen chla coupling"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "16ad117053cbed860fc76f95caadb22cb382fb05b8e017d218d96719cbd23886",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_oxygen_chla_coupling/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-oxygen-chla-coupling/SKILL.md"
+    },
+    {
+      "id": "ocean_partial_budget_closure",
+      "category": "动力与输运",
+      "name": "部分收支闭合",
+      "question": "已知过程能解释多少示踪物变化",
+      "data": "变化率及可计算过程项",
+      "output": "部分收支与显式残差",
+      "keywords": [
+        "partial budget closure"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "6ef9dcfe29ff9466bacb4ed55e609a9bd0065115fee1fef67c82941ba0dfd999",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_partial_budget_closure/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-partial-budget-closure/SKILL.md"
+    },
+    {
+      "id": "ocean_policy_recommendation",
+      "category": "证据综合与报告",
+      "name": "环境管理建议",
+      "question": "现有证据支持哪些管理措施",
+      "data": "已完成的环境诊断",
+      "output": "与证据强度相称的建议",
+      "keywords": [
+        "policy recommendation"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "ebcedff718a33ac0b980a3198c36be0b96e3746ea7e8d83eac787f42312d79d3",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_policy_recommendation/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-policy-recommendation/SKILL.md"
+    },
+    {
+      "id": "ocean_preprocessing",
+      "category": "时空与垂向",
+      "name": "海洋场预处理",
+      "question": "如何为后续分析准备可比数据",
+      "data": "原始场和处理要求",
+      "output": "经处理的分析场",
+      "keywords": [
+        "preprocessing"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "f8eac56968bad4ca0a908178520303b6e896cfd517b820364ee24bf16e95d9f6",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_preprocessing/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-preprocessing/SKILL.md"
+    },
+    {
+      "id": "ocean_profile_analysis",
+      "category": "时空与垂向",
+      "name": "垂向剖面",
+      "question": "指定位置或海区如何随深度变化",
+      "data": "多层场及位置",
+      "output": "剖面曲线",
+      "keywords": [
+        "profile analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "740e8b23bf567fd28edaa6a827f67517662c649361c7e060023c464b999b1dc3",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_profile_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-profile-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_proxy_counterfactual_experiment",
+      "category": "统计诊断",
+      "name": "代理反事实实验",
+      "question": "移除某类变率后结果如何变化",
+      "data": "原始场与可分离分量",
+      "output": "原始和代理对照结果",
+      "keywords": [
+        "proxy counterfactual experiment"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "d1c63a2191359b9cc0c823e4877d0bb84fec9eacb0be93cccc4cbdf9b7d748ec",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_proxy_counterfactual_experiment/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-proxy-counterfactual-experiment/SKILL.md"
+    },
+    {
+      "id": "ocean_regression_analysis",
+      "category": "统计诊断",
+      "name": "格点回归",
+      "question": "空间场如何响应指数变化",
+      "data": "格点序列与指数",
+      "output": "回归系数场",
+      "keywords": [
+        "regression analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "31095ded01465869b59fdd793fd4aa448de46793970977e4530cd226725f9c4c",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_regression_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-regression-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_section_analysis",
+      "category": "时空与垂向",
+      "name": "沿线断面",
+      "question": "沿指定路径的垂向结构怎样",
+      "data": "三维场与断面顶点",
+      "output": "沿程垂向断面",
+      "keywords": [
+        "section analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "7cba7439506396e4c84372db51643591a7832715e5fa66b4eb3442ce5d952079",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_section_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-section-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_spatial_diagnostics",
+      "category": "动力与输运",
+      "name": "速度场空间诊断",
+      "question": "流速、动能及涡度如何分布",
+      "data": "水平速度分量与坐标",
+      "output": "空间动力诊断图",
+      "keywords": [
+        "spatial diagnostics"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "06947205d528c3c8ebec4fc0a19bf3e8ca3621afb41afa8e90b0422c4c8649f8",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_spatial_diagnostics/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-spatial-diagnostics/SKILL.md"
+    },
+    {
+      "id": "ocean_spatial_field_analysis",
+      "category": "时空与垂向",
+      "name": "原始量空间分布",
+      "question": "某层某时变量在哪里偏高",
+      "data": "变量场、层位及时次",
+      "output": "二维空间场",
+      "keywords": [
+        "spatial field analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "acfce509a58b5fa7e115610cbbcec7bf23314b3ca94bf8b1481aee93dd194bf1",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_spatial_field_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-spatial-field-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_spectral_analysis",
+      "category": "统计诊断",
+      "name": "功率谱分析",
+      "question": "有哪些主要振荡周期",
+      "data": "时间序列与采样间隔",
+      "output": "功率谱",
+      "keywords": [
+        "spectral analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "191c12d5dc0f90c4215db64503a2375f4818abbd36e2d7cc980703a01f0d996f",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_spectral_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-spectral-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_stratification_diagnostics",
+      "category": "动力与输运",
+      "name": "层结与稳定度",
+      "question": "水柱稳定度随深度如何变化",
+      "data": "多层温盐与深度",
+      "output": "密度结构与浮力频率平方",
+      "keywords": [
+        "stratification diagnostics"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "e9dd155d1df3944901a959048188687a21c3e7431b2af3197cca583f3d1e89f8",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_stratification_diagnostics/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-stratification-diagnostics/SKILL.md"
+    },
+    {
+      "id": "ocean_timeseries",
+      "category": "时空与垂向",
+      "name": "海区时间变化",
+      "question": "一个海区或点位如何随时间变化",
+      "data": "带空间坐标的时间序列场",
+      "output": "时序图与统计",
+      "keywords": [
+        "timeseries"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "6ff136ddd6d178f89a40185f4a194489a382a77e7a87f0beddea2588819f71e7",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_timeseries/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-timeseries/SKILL.md"
+    },
+    {
+      "id": "ocean_timeseries_extraction",
+      "category": "时空与垂向",
+      "name": "时间序列提取",
+      "question": "如何从四维场提取一条时间序列",
+      "data": "选定范围的四维数据",
+      "output": "时间序列",
+      "keywords": [
+        "timeseries extraction"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "1071bb27c6ac08b2a1bac08b271a24922206836bca0b7f3b16d2b125f7bb5d59",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_timeseries_extraction/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-timeseries-extraction/SKILL.md"
+    },
+    {
+      "id": "ocean_timeseries_resampling",
+      "category": "气候态与变化",
+      "name": "时间重采样",
+      "question": "如何得到较粗时间尺度的区域均值",
+      "data": "区域序列与原始采样间隔",
+      "output": "重采样序列",
+      "keywords": [
+        "timeseries resampling"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "dbfe6c2688b45da92655f3b7611650901111dc232cd50eacafa4fd147be41828",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_timeseries_resampling/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-timeseries-resampling/SKILL.md"
+    },
+    {
+      "id": "ocean_transport_analysis",
+      "category": "动力与输运",
+      "name": "输运分析",
+      "question": "跨断面或分层的输运是多少",
+      "data": "流速、断面几何及层厚",
+      "output": "输运时序、流函数或分层量",
+      "keywords": [
+        "transport analysis",
+        "输运"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "e0da2df9f368a2692a1681e6e280c0b78c65b7229a07adf4274492140a6fa508",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_transport_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-transport-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_trend_analysis",
+      "category": "气候态与变化",
+      "name": "线性趋势",
+      "question": "所选时期内的长期变化率是多少",
+      "data": "变量序列与时间坐标",
+      "output": "趋势斜率",
+      "keywords": [
+        "trend analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "eae0affb533f278209e7821c0c98fc44fa0eda0bc43c9efca58cf7db2200835c",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_trend_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-trend-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_upwelling_detection",
+      "category": "事件检测",
+      "name": "上升流事件检测",
+      "question": "持续冷异常是否伴随上升流迹象",
+      "data": "温度距平及检测判据",
+      "output": "上升流候选事件与分布",
+      "keywords": [
+        "upwelling detection"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "5f9cacd9c593f4eaa3957b3a529f1784387d629f874f261d002885118ade16f6",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_upwelling_detection/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-upwelling-detection/SKILL.md"
+    },
+    {
+      "id": "ocean_vertical_integral",
+      "category": "时空与垂向",
+      "name": "垂向积分",
+      "question": "指定深度范围内的积分量是多少",
+      "data": "垂向场与层厚",
+      "output": "垂向积分场",
+      "keywords": [
+        "vertical integral"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "88f456839086e5872e9c0795fb066e80ec3e040c645518fd4c6530985e69915a",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_vertical_integral/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-vertical-integral/SKILL.md"
+    },
+    {
+      "id": "ocean_vertical_structure",
+      "category": "时空与垂向",
+      "name": "水柱结构诊断",
+      "question": "混合层和跃层分别有多深",
+      "data": "多层温度或密度",
+      "output": "特征层深度",
+      "keywords": [
+        "vertical structure"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "ba8363998757a7d9265a8eccffa8866d9e720dc0896d21680055ca01b567e4dc",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_vertical_structure/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-vertical-structure/SKILL.md"
+    },
+    {
+      "id": "ocean_watermass_analysis",
+      "category": "动力与输运",
+      "name": "水团分析",
+      "question": "温盐空间中有哪些水团特征",
+      "data": "温盐剖面与密度",
+      "output": "温盐图与等密度层统计",
+      "keywords": [
+        "watermass analysis"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "b61a0c207d722194cd6e53ff331abeb47d8f317e154fa181d715c81405c13c3e",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_watermass_analysis/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-watermass-analysis/SKILL.md"
+    },
+    {
+      "id": "ocean_watermass_event_association",
+      "category": "事件检测",
+      "name": "水团与事件关联",
+      "question": "事件热点与哪些水团重合",
+      "data": "事件位置与水团分类",
+      "output": "水团内事件分布",
+      "keywords": [
+        "watermass event association"
+      ],
+      "source": "OceanMind",
+      "status": "仅参考",
+      "sha256": "e04770cc4fd7ee03d5e1a8a245f0ea7d8a76957c45045bea97596c41f7d89a80",
+      "url": "https://github.com/YangLabHKUST/OceanMind/blob/21517d0f8ab1e93b621308c17a847dd6885f9f70/skills/ocean_watermass_event_association/SKILL.md",
+      "reference_path": "oceanmind-ant/ocean-watermass-event-association/SKILL.md"
+    }
+  ]
+}

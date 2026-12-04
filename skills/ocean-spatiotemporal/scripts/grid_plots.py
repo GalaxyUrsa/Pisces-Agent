@@ -59,7 +59,8 @@ def plot(rows, maps, units, layer, layer_units, options, destination):
             longitude, order = map_longitudes(longitude, next(iter(options["regions"]), {}).get("west"))
             values = values[..., order]
             vectors = tuple(component[..., order] for component in vectors)
-            mesh = axis.pcolormesh(longitude, latitude, values, shading="auto", vmin=vmin, vmax=vmax, cmap="viridis")
+            mesh = axis.pcolormesh(longitude, latitude, np.ma.masked_invalid(values),
+                                   shading="auto", vmin=vmin, vmax=vmax, cmap="viridis")
             axis.set(title=stamp.isoformat(sep=" ", timespec="minutes"), xlabel="经度", ylabel="纬度")
             if vectors:
                 sample = (slice(None, None, max(1, len(latitude) // 24)),

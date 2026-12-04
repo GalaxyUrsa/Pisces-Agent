@@ -83,6 +83,10 @@ button:disabled { opacity: .48; cursor: default; }
 .header { flex: none; display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 23px; border-bottom: 1px solid var(--line); }
 .header h1 { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; font-size: 16px; font-weight: 650; }
 .files-btn { flex: none; padding: 6px 9px; border-radius: 8px; font-size: 12px; }
+.report-sources fieldset { margin: 0 0 10px; border: 0; padding: 0; min-width: 0; }
+.report-sources legend { padding: 0 6px; font-weight: 650; }
+.report-sources label { display: flex; align-items: flex-start; gap: 6px; padding: 6px; overflow-wrap: anywhere; }
+.report-sources label input { flex: none; }
 .rename-dialog { width: min(420px, calc(100% - 32px)); padding: 20px; border: 1px solid var(--line); border-radius: 12px; color: inherit; box-shadow: 0 14px 40px #173d6530; }
 .rename-dialog::backdrop { background: #18283c50; }
 .rename-dialog h2 { margin: 0 0 12px; font-size: 16px; }
@@ -114,7 +118,10 @@ button:disabled { opacity: .48; cursor: default; }
   background: #dceeff;
   line-height: 1.65;
 }
-.assistant-body { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 7px; min-width: 0; }
+.assistant-body {
+  display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0;
+  padding: 12px 14px; background: white; border: 1px solid #dce8f1; border-radius: 11px 11px 11px 3px;
+}
 .plain-answer { max-width: 100%; padding: 4px 0 1px; line-height: 1.75; }
 .markdown-answer { width: 100%; min-width: 0; padding: 4px 0 1px; line-height: 1.75; overflow-wrap: anywhere; }
 .markdown-answer > :first-child { margin-top: 0; }
@@ -273,3 +280,20 @@ button:disabled { opacity: .48; cursor: default; }
   .file-panel { top: 44px; right: 8px; }
   .composer-region { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
 }
+
+.chat-evidence { margin: .5rem 0; border-left: 2px solid #89acbf; padding: .3rem .75rem; overflow-wrap: anywhere; }
+.chat-evidence summary { cursor: pointer; }
+
+.analysis-plan { width: 100%; margin: 0; padding: 0 0 10px; border-bottom: 1px solid #e1e8ef; }
+.analysis-plan h2 { margin: 0 0 6px; font-size: 1rem; }
+.analysis-plan ol { margin: 0; padding-left: 1.4rem; }
+.analysis-plan li { padding: 4px 0; }
+.analysis-plan p { margin: 4px 0; overflow-wrap: anywhere; }
+.analysis-plan summary { cursor: pointer; }
+.plan-step-status { margin-left: .6rem; color: #385d75; font-size: .85rem; white-space: nowrap; }
+.analysis-plan a + a { margin-left: .6rem; }
+
+.knowledge-panel { max-height: 75vh; overflow: auto; }
+.knowledge-panel label, .knowledge-panel fieldset { display: grid; gap: .5rem; margin-bottom: .75rem; }
+.knowledge-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9rem; overflow: auto; }
+.knowledge-panel select { max-width: 100%; }
